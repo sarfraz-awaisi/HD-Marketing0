@@ -189,14 +189,17 @@ describe("who an agent spoke to", () => {
     });
     // The agent's own Lead pipeline (update 052) lists every lead of his
     // with an answered call in his current assignment, whoever answered it,
-    // so its count is his contacts plus those answered by others.
+    // and since update 093 any call with an outcome saved (Bilal: No
+    // answer, Busy, Number off). Administrators' numbers above are
+    // unchanged.
     const own = await rpc("agent_lead_list", {
       p_actor: ali,
       p_query: { view: "pipeline" },
     });
-    expect(own.count).toBe(4);
+    expect(own.count).toBe(5);
     expect(own.data.map((r) => r.name).sort()).toEqual([
       "Asad Khan",
+      "Bilal Khan",
       "Chand Khan",
       "Faraz Khan",
       "Ghazal Khan",
@@ -336,9 +339,10 @@ describe("an agent's own Lead pipeline (My pipeline and Personally contacted)", 
       p_actor: ali,
       p_leads: [...own.data.map((r) => r.id), lead.Ehsan],
     });
+    // Update 093: Bilal, never answered, was called by Ali himself.
     expect(result).toMatchObject({
       pipeline: own.count,
-      personally_contacted: 2,
+      personally_contacted: 3,
     });
     // Asad was Ali's, but the administrator answered last; Chand only the
     // administrator; Ghazal no one on record. Faraz was last answered by
@@ -369,13 +373,14 @@ describe("an agent's own Lead pipeline (My pipeline and Personally contacted)", 
       .set(as(ali));
     expect(res.status).toBe(200);
     expect(res.body.pipeline_counts).toEqual({
-      pipeline: 4,
-      personally_contacted: 2,
+      pipeline: 5,
+      personally_contacted: 3,
     });
     expect(
       Object.fromEntries(res.body.data.map((r) => [r.name, r.answered_by])),
     ).toEqual({
       "Asad Khan": "admin",
+      "Bilal Khan": null,
       "Chand Khan": "admin",
       "Faraz Khan": null,
       "Ghazal Khan": "unknown",
@@ -384,7 +389,7 @@ describe("an agent's own Lead pipeline (My pipeline and Personally contacted)", 
     const hot = await request(app())
       .get("/api/my-leads?view=pipeline&temperature=hot")
       .set(as(ali));
-    expect([hot.body.count, hot.body.pipeline_counts.pipeline]).toEqual([1, 4]);
+    expect([hot.body.count, hot.body.pipeline_counts.pipeline]).toEqual([1, 5]);
     const assigned = await request(app()).get("/api/my-leads").set(as(ali));
     expect(assigned.body.pipeline_counts).toBeUndefined();
     expect(assigned.body.data[0]).not.toHaveProperty("answered_by");
@@ -397,7 +402,8 @@ describe("an agent's own Lead pipeline (My pipeline and Personally contacted)", 
         .get("/api/my-leads?view=pipeline")
         .set(as(ali));
       expect(before.status).toBe(200);
-      expect(before.body.count).toBe(4);
+      // The list itself is update 093's here: Bilal included.
+      expect(before.body.count).toBe(5);
       expect(before.body.pipeline_counts).toBeUndefined();
       expect(before.body.data[0]).not.toHaveProperty("answered_by");
     } finally {

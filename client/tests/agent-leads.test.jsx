@@ -69,7 +69,7 @@ const row = (n, extra = {}) => ({
   created_at: "2026-11-01T10:00:00Z",
   ...extra,
 });
-let leads, counts, totals;
+let leads, counts, totals, moved;
 const listCalls = () =>
   mocks.api.mock.calls
     .map(([path]) => path)
@@ -92,7 +92,23 @@ beforeEach(() => {
   leads = [row(1), row(15, { temperature: "hot" }), row(22)];
   counts = { hot: 1, warm: 0, cold: 0, none: 2 };
   totals = undefined;
+  moved = [];
   mocks.api.mockImplementation(async (path) => {
+    // Update 093: leads no longer the agent's.
+    if (path.startsWith("/my-leads/moved?")) {
+      const q = new URLSearchParams(path.split("?")[1]);
+      const search = (q.get("search") || "").toLowerCase();
+      const matched = moved.filter(
+        (l) => !search || l.name.toLowerCase().includes(search),
+      );
+      return {
+        data: matched,
+        count: matched.length,
+        total: moved.length,
+        page: 1,
+        limit: 20,
+      };
+    }
     if (path.startsWith("/my-leads?")) {
       const q = new URLSearchParams(path.split("?")[1]);
       const search = (q.get("search") || "").toLowerCase();
@@ -355,7 +371,7 @@ describe("Lead pipeline", () => {
       "Phone",
       "Temperature",
       "Agent notes",
-      "Latest contact",
+      "Latest call",
       "Next follow-up",
       "Details",
     ]);
@@ -382,12 +398,13 @@ describe("Lead pipeline", () => {
     expect(cells(screen.getByRole("table"), 5)[0]).toContain(
       "Later call: Number off",
     );
-    // Leads never reached are found in Assigned leads.
+    // Update 093: leads never reached are in the pipeline too, so there is
+    // no pointer to Assigned leads any more.
     expect(
-      screen.getByRole("link", {
+      screen.queryByRole("link", {
         name: "Assigned leads (last call: Number off)",
       }),
-    ).toHaveAttribute("href", "/leads?view=all&outcome=Number%20off");
+    ).toBeNull();
     await user.click(screen.getByRole("button", { name: "Reset filters" }));
     await waitFor(() =>
       expect(listCalls().at(-1)).toEqual({ view: "pipeline", page: "1" }),
@@ -414,7 +431,7 @@ describe("Lead pipeline", () => {
     ).toHaveAttribute("aria-expanded", "true");
     expect(within(table).getByText(long)).toHaveClass("open");
   });
-  it("shows My pipeline and Personally contacted, and who logged a last answered call that was not the agent's (update 055)", async () => {
+  it("shows My pipeline, Personally called and No longer yours, and who logged a last answered call that was not the agent's (updates 055 and 093)", async () => {
     leads = [
       row(1),
       row(2, { answered_by: "admin" }),
@@ -422,15 +439,21 @@ describe("Lead pipeline", () => {
       row(4, { answered_by: "unknown" }),
     ];
     totals = { pipeline: 4, personally_contacted: 1 };
+    moved = [
+      { id: "m1", lead_no: 77, name: "Mona Moved" },
+      { id: "m2", lead_no: 78, name: "Rafi Removed" },
+    ];
     open("/leads/pipeline");
-    expect(
-      await screen.findByText("YOUR LEADS WITH AN ANSWERED CALL"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("YOUR CALLED LEADS")).toBeInTheDocument();
     expect(screen.queryByText("LEADS YOU HAVE SPOKEN TO")).toBe(null);
     const counts = await screen.findByRole("group", {
       name: "Pipeline counts",
     });
-    expect(counts.textContent).toBe("My pipeline4Personally contacted1");
+    await waitFor(() =>
+      expect(counts.textContent).toBe(
+        "My pipeline4Personally called1No longer yours2",
+      ),
+    );
     const table = await screen.findByRole("table");
     expect(
       cells(table, 5).map((c) => c.replace(/^.*?(Interested)/, "$1")),
@@ -446,7 +469,68 @@ describe("Lead pipeline", () => {
     counts = { hot: 0, warm: 0, cold: 0, none: 0 };
     open("/leads/pipeline");
     expect(
-      await screen.findByText(/A lead appears here after an answered call/),
+      await screen.findByText(
+        /A lead appears here once you save a call outcome on it/,
+      ),
+    ).toBeInTheDocument();
+  });
+  it("shows a lead never answered by its latest call (update 093)", async () => {
+    leads = [
+      row(1, {
+        last_contact_at: null,
+        last_contact_outcome: null,
+        last_call_at: "2026-11-05T09:00:00Z",
+        last_call_outcome: "No answer",
+        last_call_connected: false,
+      }),
+    ];
+    open("/leads/pipeline");
+    const table = await screen.findByRole("table");
+    expect(within(table).getByText("No answer")).toBeInTheDocument();
+    expect(within(table).getByText("Not answered yet")).toBeInTheDocument();
+  });
+  it("No longer yours lists the agent's own history of leads now someone else's, read-only (update 093)", async () => {
+    const user = userEvent.setup();
+    moved = [
+      {
+        id: "m1",
+        lead_no: 77,
+        name: "Mona Moved",
+        calls: 2,
+        last_call_at: "2026-11-05T09:00:00Z",
+        last_call_outcome: "Not interested",
+        last_call_connected: true,
+        temperature: "cold",
+        note: "Budget too low",
+        note_at: "2026-11-05T09:05:00Z",
+      },
+    ];
+    open("/leads/pipeline");
+    await screen.findByRole("table");
+    await user.click(screen.getByRole("tab", { name: "No longer yours" }));
+    expect(
+      screen.getByRole("tab", { name: "No longer yours" }),
+    ).toHaveAttribute("aria-selected", "true");
+    const table = await screen.findByRole("table");
+    await within(table).findByText("Mona Moved");
+    expect(within(table).getByText("HD-000077")).toBeInTheDocument();
+    expect(
+      within(table).getByText("Not interested · 2 calls"),
+    ).toBeInTheDocument();
+    expect(within(table).getByText("Budget too low")).toBeInTheDocument();
+    // No number, call, WhatsApp or lead page for a lead no longer theirs.
+    expect(within(table).queryAllByRole("link")).toEqual([]);
+    expect(within(table).queryAllByRole("button", { name: /call/i })).toEqual(
+      [],
+    );
+    expect(
+      screen.getByLabelText("Search leads no longer yours"),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Filter by temperature")).toBe(null);
+    // Back to the agent's own leads.
+    await user.click(screen.getByRole("tab", { name: "Your leads" }));
+    expect(
+      await screen.findByLabelText("Filter by temperature"),
     ).toBeInTheDocument();
   });
   it("is the agent's own: an administrator chooses an agent first (update 055)", async () => {

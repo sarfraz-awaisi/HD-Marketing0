@@ -77,6 +77,16 @@ const answeredBy = {
 // connect, such as Number off; calls logged in the same minute share a start
 // time, so the outcome decides.
 export function ContactCell({ lead }) {
+  // Update 093: a lead whose calls were never answered shows its latest
+  // call instead.
+  if (!lead.last_contact_at)
+    return (
+      <span className="lead-contact">
+        <b>{date(lead.last_call_at)}</b>
+        <small>{lead.last_call_outcome || "No outcome"}</small>
+        <small className="lead-later-call">Not answered yet</small>
+      </span>
+    );
   return (
     <span className="lead-contact">
       <b>{date(lead.last_contact_at)}</b>

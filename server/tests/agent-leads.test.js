@@ -277,7 +277,7 @@ describe("Assigned leads", () => {
 });
 
 describe("Lead pipeline", () => {
-  it("lists only the agent's leads with an answered call, whatever their status now", async () => {
+  it("lists the agent's leads with an answered call or an outcome saved, whatever their status now (update 093)", async () => {
     const never = await newLead({ name: "Never called" });
     const unanswered = await newLead({ name: "Unanswered" });
     const spoke = await newLead({ name: "Spoke" });
@@ -297,7 +297,9 @@ describe("Lead pipeline", () => {
     const names = (await list({ view: "pipeline" })).data
       .map((r) => r.name)
       .sort();
-    expect(names).toEqual(["Spoke", "Spoke, then lost"]);
+    // Update 093: an outcome saved (No answer) counts too; a call with no
+    // outcome does not, and Never called is not here.
+    expect(names).toEqual(["Spoke", "Spoke, then lost", "Unanswered"]);
     // Update 061: the call before the move was Ali's, so the lead joins
     // Sara's pipeline only once she speaks to the customer herself.
     expect((await list({ view: "pipeline" }, sara)).data).toEqual([]);
@@ -408,7 +410,7 @@ describe("Lead pipeline", () => {
 describe("call outcomes and agents' notes (update 053)", () => {
   const names = async (query) =>
     (await everything(query)).rows.map((r) => r.name).sort();
-  it("filters by the latest call's outcome, and Number off never puts a lead in the pipeline", async () => {
+  it("filters by the latest call's outcome; since update 093 Number off puts a lead in the pipeline too", async () => {
     const off = await newLead({ name: "Never reached" });
     const later = await newLead({ name: "Spoke, then off" });
     const spoke = await newLead({ name: "Spoke" });
@@ -417,10 +419,12 @@ describe("call outcomes and agents' notes (update 053)", () => {
     await call(later, { status: "failed", outcome: "Number off", at: ago(20) });
     await call(spoke, { at: ago(10), outcome: "Not interested" });
     expect(await names({ view: "pipeline" })).toEqual([
+      "Never reached",
       "Spoke",
       "Spoke, then off",
     ]);
     expect(await names({ view: "pipeline", outcome: "Number off" })).toEqual([
+      "Never reached",
       "Spoke, then off",
     ]);
     expect(
@@ -491,7 +495,8 @@ describe("call outcomes and agents' notes (update 053)", () => {
         [saved.id],
       ),
     ).rejects.toThrow(/calls_manual_values_check/);
-    expect((await list({ view: "pipeline" })).count).toBe(0);
+    // Update 093: the saved Number off puts the lead in the pipeline.
+    expect((await list({ view: "pipeline" })).count).toBe(1);
   });
   it("shows only notes the agent wrote, by the audit log, from a lead note or a call", async () => {
     const lead = await newLead({ name: "Noted" });

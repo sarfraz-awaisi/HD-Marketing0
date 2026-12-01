@@ -38,6 +38,7 @@ import {
   unassignedAssignment,
   selectedAssignment,
   leadDistribution,
+  agentMovedQuery,
   autoAssignPreview,
   autoAssignSave,
   autoAssignState,
@@ -643,6 +644,24 @@ export function crmRouter(db, options = {}) {
           }))
         : rows,
     });
+  });
+  // Update 093: the leads an agent called themselves that are no longer
+  // theirs, with only the agent's own calls, outcome, temperature and note
+  // (no phone number, nothing of whoever has them now).
+  router.get("/my-leads/moved", async (req, res) => {
+    if (req.user.role !== "agent")
+      return res.status(403).json({ error: "Agent access required" });
+    const q = agentMovedQuery.parse(req.query);
+    res
+      .set("Cache-Control", "no-store")
+      .json(
+        await salesRpc(
+          db,
+          "agent_moved_leads",
+          { p_actor: req.user.id, p_query: q },
+          "093 after 092",
+        ),
+      );
   });
   // Administrators' Lead pipeline, agent by agent (update 055): the agents
   // with their numbers, then one agent's pipeline, or the leads the agent
