@@ -244,6 +244,19 @@ const countryFilter = z
   .optional();
 // An agent's own leads (update 052): Assigned leads or the Lead pipeline.
 // Search: a customer's name or contact number in any common format (053).
+// Update 093: an agent's leads that are no longer theirs, read-only: search
+// by name or HD number, and a page.
+export const agentMovedQuery = z
+  .object({
+    search: z
+      .string()
+      .trim()
+      .max(100)
+      .regex(/^[\p{L}\p{N} @#()+._-]*$/u)
+      .optional(),
+    page: z.coerce.number().int().min(1).max(100000).default(1),
+  })
+  .strict();
 export const agentLeadsQuery = z
   .object({
     view: z.enum(["assigned", "pipeline"]).default("assigned"),
