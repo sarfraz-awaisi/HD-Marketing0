@@ -270,6 +270,45 @@ describe("Auto Assign Settings (update 091)", () => {
     ).toBe(true);
   });
 
+  it("Run now waits for a complete batch and says why leads are not counted", async () => {
+    const user = userEvent.setup();
+    saved = statusFor({
+      version: 2,
+      state: "on",
+      scope: "new",
+      active_since: "2026-12-01T09:01:00Z",
+      rules: [{ agent_id: abru.id, name: "Abru", percent: 100, active: true }],
+      counts: {
+        eligible: 12,
+        new: 12,
+        backlog: 0,
+        waiting: 12,
+        batches: 0,
+        leftover: 12,
+      },
+    });
+    open("/leads?assignment=unassigned");
+    await user.click(
+      await screen.findByRole("button", { name: "Auto Assign Settings" }),
+    );
+    const box = await dialog();
+    const status = within(box).getByRole("region", { name: "Current status" });
+    expect(
+      within(status).getByRole("button", { name: "Run now" }),
+    ).toBeDisabled();
+    expect(
+      within(status).getByText(
+        "Run now assigns complete batches only: 12 of 20 eligible leads are waiting.",
+      ),
+    ).toBeInTheDocument();
+    // 47 unassigned, 12 eligible: 35 cannot be assigned automatically.
+    expect(
+      within(status).getByText(
+        /^47 unassigned leads in all\. 35 leads not eligible:/,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("pauses at once, runs now after confirming, resumes, and shows a change made by another administrator", async () => {
     const user = userEvent.setup();
     saved = statusFor({
@@ -318,20 +357,35 @@ describe("Auto Assign Settings (update 091)", () => {
     const box = await dialog();
     expect(within(box).getByText(/^Running auto assign/)).toBeInTheDocument();
     expect(within(box).getByText("Abru: 8 · Alisha: 12")).toBeInTheDocument();
-    // Run now asks first.
-    await user.click(within(box).getByRole("button", { name: "Run now" }));
+    // Which unassigned leads count, in plain words.
+    const status = within(box).getByRole("region", { name: "Current status" });
     expect(
-      within(box).getByText(
-        /^Assign the complete batches waiting now \(2 batches of 20/,
+      within(status).getByText(
+        /^45 eligible new leads \(added since .*\) · 20 needed for a batch · 2 batches ready$/,
       ),
     ).toBeInTheDocument();
+    expect(
+      within(status).getByText(
+        "47 unassigned leads in all. Not counted: 2 leads added before you switched it on (New leads only).",
+      ),
+    ).toBeInTheDocument();
+    // Run now asks right under its button, and reports there.
+    await user.click(within(status).getByRole("button", { name: "Run now" }));
+    expect(
+      within(status).getByText(
+        "Assign 40 leads now (2 batches of 20, at most 500 leads), with the saved percentages?",
+      ),
+    ).toBeInTheDocument();
+    expect(sent.filter(([, p]) => p === "/leads/auto-assign/run")).toEqual([]);
     await user.click(
-      within(box).getAllByRole("button", { name: "Run now" }).at(-1),
+      within(status).getByRole("button", { name: "Assign now" }),
     );
     await waitFor(() =>
       expect(sent.at(-1)).toEqual(["POST", "/leads/auto-assign/run", {}]),
     );
-    expect(await screen.findByText("40 leads assigned")).toBeInTheDocument();
+    expect(
+      await within(status).findByText("40 leads assigned."),
+    ).toBeInTheDocument();
     // Pause, then resume.
     await user.click(within(box).getByRole("button", { name: "Pause" }));
     expect(await within(box).findByText("Paused")).toBeInTheDocument();

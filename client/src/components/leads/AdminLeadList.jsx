@@ -752,6 +752,7 @@ export default function AdminLeadList({ neverAssigned = false }) {
       {autoAssign && (
         <AutoAssignSettings
           agents={activeAgents}
+          unassigned={narrowed ? undefined : totals?.unassigned}
           onClose={() => setAutoAssign(false)}
           onAssigned={() => done()}
         />
