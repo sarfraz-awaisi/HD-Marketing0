@@ -895,11 +895,13 @@ dialog.auto-assign-dialog {
 }
 .auto-assign-facts {
   display: grid;
+  align-items: baseline;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 6px var(--space-4);
   margin: 0;
 }
 .auto-assign-facts dt {
+  margin: 0;
   color: var(--ink-3);
 }
 .auto-assign-facts dd {
@@ -1004,4 +1006,27 @@ dialog.auto-assign-dialog {
 }
 .lead-moved small {
   color: var(--ink-3);
+}
+/* The Waiting line explains which unassigned leads count; the batch size
+   field reads as a heading, its sentence and its help (update 091). */
+.auto-assign-waiting {
+  display: grid;
+  gap: 2px;
+}
+.auto-assign-waiting small {
+  color: var(--ink-3);
+}
+.auto-assign-field {
+  display: grid;
+  gap: var(--space-2);
+}
+.auto-assign-field-title {
+  font-weight: 600;
+}
+.auto-assign-field small {
+  color: var(--ink-3);
+}
+.auto-assign-note {
+  margin: 0;
+  color: var(--success);
 }

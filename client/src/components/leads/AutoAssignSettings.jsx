@@ -60,7 +60,12 @@ const body = (form) => ({
   })),
 });
 
-export default function AutoAssignSettings({ agents, onClose, onAssigned }) {
+export default function AutoAssignSettings({
+  agents,
+  unassigned,
+  onClose,
+  onAssigned,
+}) {
   const toast = useToast(),
     qc = useQueryClient();
   const status = useQuery({
@@ -73,7 +78,9 @@ export default function AutoAssignSettings({ agents, onClose, onAssigned }) {
     [asked, setAsked] = useState(null),
     [confirm, setConfirm] = useState(null),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    // Pause, Resume and Run now report next to their buttons.
+    [actionNote, setActionNote] = useState(null);
   const s = status.data;
   // The form starts from the saved settings.
   useEffect(() => {
@@ -193,7 +200,7 @@ export default function AutoAssignSettings({ agents, onClose, onAssigned }) {
     ).then((result) => result && setForm(fromSaved(result)));
   async function runNow() {
     setBusy(true);
-    setError("");
+    setActionNote(null);
     try {
       const result = await api("/leads/auto-assign/run", {
         method: "POST",
@@ -201,16 +208,20 @@ export default function AutoAssignSettings({ agents, onClose, onAssigned }) {
       });
       await qc.invalidateQueries({ queryKey: ["auto-assign"] });
       if (result.assigned) {
-        toast(`${plural(result.assigned, "lead")} assigned`);
+        const text = `${plural(result.assigned, "lead")} assigned.`;
+        setActionNote({ ok: true, text });
+        toast(text);
         onAssigned?.();
       } else
-        setError(
-          result.status === "waiting"
-            ? `No complete batch is waiting (${plural(result.waiting ?? 0, "eligible lead")}).`
-            : result.reason || "Nothing was assigned.",
-        );
+        setActionNote({
+          ok: false,
+          text:
+            result.status === "waiting"
+              ? `Nothing assigned: no complete batch is waiting (${plural(result.waiting ?? 0, "eligible lead")}, ${s.batch_size} needed).`
+              : result.reason || "Nothing was assigned.",
+        });
     } catch (e) {
-      setError(e.message);
+      setActionNote({ ok: false, text: e.message });
     } finally {
       setBusy(false);
       setConfirm(null);
@@ -218,13 +229,20 @@ export default function AutoAssignSettings({ agents, onClose, onAssigned }) {
   }
   const worker = s.worker || {};
   const savedCounts = s.counts || {};
+  // Why unassigned leads are or are not counted.
+  const eligible = savedCounts.eligible ?? 0;
+  const notEligible =
+    typeof unassigned === "number" ? Math.max(0, unassigned - eligible) : null;
+  const before =
+    s.state !== "off" && s.scope === "new" ? (savedCounts.backlog ?? 0) : 0;
+  const ready = savedCounts.batches ?? 0;
   return (
     <Modal
       title="Auto Assign Settings"
       className="auto-assign-dialog"
       onClose={() => !busy && onClose()}
     >
-      <ErrorBox error={error || status.error} />
+      <ErrorBox error={status.error} />
       <section className="auto-assign-status" aria-label="Current status">
         <p>
           <span className={`badge ${stateTone[s.state]}`}>
@@ -248,11 +266,27 @@ export default function AutoAssignSettings({ agents, onClose, onAssigned }) {
                 : "Not running: automatic batches wait until it is started. Run now still works."}
           </dd>
           <dt>Waiting</dt>
-          <dd>
-            {plural(savedCounts.waiting ?? 0, "eligible lead")}
-            {s.state !== "off" &&
-              s.scope === "new" &&
-              ` (added since ${date(s.active_since)})`}
+          <dd className="auto-assign-waiting">
+            <span>
+              {s.state === "off"
+                ? `Off: ${plural(eligible, "eligible unassigned lead")}`
+                : `${plural(savedCounts.waiting ?? 0, s.scope === "new" ? "eligible new lead" : "eligible lead")}${
+                    s.scope === "new"
+                      ? ` (added since ${date(s.active_since)})`
+                      : ""
+                  } · ${s.batch_size} needed for a batch${
+                    ready ? ` · ${plural(ready, "batch", "batches")} ready` : ""
+                  }`}
+            </span>
+            {typeof unassigned === "number" && (
+              <small>
+                {plural(unassigned, "unassigned lead")} in all.
+                {before > 0 &&
+                  ` Not counted: ${plural(before, "lead")} added before you switched it on (New leads only).`}
+                {notEligible > 0 &&
+                  ` ${plural(notEligible, "lead")} not eligible: they had an agent before, an agent is working on them, they are Won or Lost, or they are incoming social leads.`}
+              </small>
+            )}
           </dd>
           <dt>Batch</dt>
           <dd>Every {plural(s.batch_size, "lead")}</dd>
@@ -291,7 +325,10 @@ export default function AutoAssignSettings({ agents, onClose, onAssigned }) {
             <Button
               variant="secondary"
               disabled={busy}
-              onClick={() => setState("paused")}
+              onClick={() => {
+                setActionNote(null);
+                setState("paused");
+              }}
             >
               Pause
             </Button>
@@ -300,7 +337,10 @@ export default function AutoAssignSettings({ agents, onClose, onAssigned }) {
             <Button
               variant="secondary"
               disabled={busy || !!s.problem}
-              onClick={() => setState("on")}
+              onClick={() => {
+                setActionNote(null);
+                setState("on");
+              }}
             >
               Resume
             </Button>
@@ -308,13 +348,51 @@ export default function AutoAssignSettings({ agents, onClose, onAssigned }) {
           {s.state === "on" && (
             <Button
               variant="secondary"
-              disabled={busy}
-              onClick={() => setConfirm("run")}
+              disabled={busy || !ready}
+              aria-expanded={confirm === "run"}
+              onClick={() => {
+                setActionNote(null);
+                setConfirm("run");
+              }}
             >
               Run now
             </Button>
           )}
         </div>
+        {s.state === "on" && !ready && (
+          <p className="lead-muted">
+            Run now assigns complete batches only: {savedCounts.waiting ?? 0} of{" "}
+            {s.batch_size} eligible leads are waiting.
+          </p>
+        )}
+        {/* Run now asks here, next to its button. */}
+        {confirm === "run" && (
+          <div className="auto-assign-confirm" role="alert">
+            <p>
+              Assign {plural(ready * s.batch_size, "lead")} now (
+              {plural(ready, "batch", "batches")} of {s.batch_size}, at most 500
+              leads), with the saved percentages?
+            </p>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setConfirm(null)}
+            >
+              Back
+            </Button>
+            <Button disabled={busy} onClick={runNow}>
+              {busy ? "Assigning…" : "Assign now"}
+            </Button>
+          </div>
+        )}
+        {actionNote && (
+          <p
+            className={actionNote.ok ? "auto-assign-note" : "field-error"}
+            role="status"
+          >
+            {actionNote.text}
+          </p>
+        )}
         {s.problem && s.state !== "off" && (
           <p className="field-error" role="alert">
             {s.problem}. Change the settings and save them.
@@ -339,8 +417,8 @@ export default function AutoAssignSettings({ agents, onClose, onAssigned }) {
           />
           Enable automatic assignment
         </label>
-        <label>
-          Leads per batch
+        <div className="auto-assign-field">
+          <span className="auto-assign-field-title">Leads per batch</span>
           <span className="auto-assign-batch">
             Assign automatically every
             <input
@@ -361,7 +439,7 @@ export default function AutoAssignSettings({ agents, onClose, onAssigned }) {
             automatically distributes one complete batch, oldest leads first. It
             never assigns part of a batch.
           </small>
-        </label>
+        </div>
         {form.on && (
           <fieldset className="auto-assign-scope" disabled={busy}>
             <legend>Which leads</legend>
@@ -531,6 +609,7 @@ export default function AutoAssignSettings({ agents, onClose, onAssigned }) {
             )}
           </div>
         )}
+        <ErrorBox error={error} />
         {confirm === "enable" || confirm === "save" ? (
           <div className="auto-assign-confirm" role="alert">
             <p>
@@ -551,24 +630,6 @@ export default function AutoAssignSettings({ agents, onClose, onAssigned }) {
             </Button>
             <Button disabled={busy} onClick={save}>
               {busy ? "Saving…" : confirm === "enable" ? "Switch on" : "Save"}
-            </Button>
-          </div>
-        ) : confirm === "run" ? (
-          <div className="auto-assign-confirm" role="alert">
-            <p>
-              Assign the complete batches waiting now (
-              {plural(savedCounts.batches ?? 0, "batch", "batches")} of{" "}
-              {s.batch_size}, at most 500 leads), with the saved settings?
-            </p>
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => setConfirm(null)}
-            >
-              Back
-            </Button>
-            <Button disabled={busy} onClick={runNow}>
-              {busy ? "Assigning…" : "Run now"}
             </Button>
           </div>
         ) : (
