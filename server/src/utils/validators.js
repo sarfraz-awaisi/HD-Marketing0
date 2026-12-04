@@ -287,6 +287,16 @@ export const agentLeadsQuery = z
         "temperature",
       ])
       .optional(),
+    // Update 095: the focused Lead pipeline (Interested, Follow-up
+    // required, Deal discussion, Site visit scheduled, or protected), by
+    // outcome and protection; the database checks they go together.
+    focus: z.enum(["pipeline"]).optional(),
+    category: z
+      .enum(["interested", "follow_up", "deal_discussion", "site_visit"])
+      .optional(),
+    protection: z
+      .enum(["protected", "unprotected", "attention", "review"])
+      .optional(),
     page: z.coerce.number().int().min(1).max(100000).default(1),
   })
   .strict();
@@ -1985,4 +1995,66 @@ export const leadExportFilters = z
   });
 export const leadExportRequest = z
   .object({ filters: leadExportFilters })
+  .strict();
+
+// Update 095: protected Lead pipeline, Do Not Contact and follow-up reasons.
+// The database checks every one of these again.
+const reasonText = (min, max) => z.string().trim().min(min).max(max);
+export const protectBody = z
+  .object({ note: z.string().trim().max(2000).optional() })
+  .strict();
+export const unprotectBody = z
+  .object({ reason: z.string().trim().max(500).optional() })
+  .strict();
+export const protectionReview = z
+  .object({
+    action: z.enum(["keep", "extend", "release"]),
+    reason: reasonText(10, 1000),
+    review_after: z.iso.date().optional(),
+  })
+  .strict()
+  .refine((data) => data.action !== "extend" || data.review_after, {
+    message: "Choose the next review date",
+    path: ["review_after"],
+  });
+export const protectionListQuery = z
+  .object({
+    agent: uuid.optional(),
+    state: z.enum(["active", "attention", "review", "flagged"]).optional(),
+    category: z
+      .enum(["interested", "follow_up", "deal_discussion", "site_visit"])
+      .optional(),
+    search: z
+      .string()
+      .trim()
+      .max(100)
+      .regex(/^[\p{L}\p{N} @#()+._-]*$/u)
+      .optional(),
+    page: z.coerce.number().int().min(1).max(100000).default(1),
+  })
+  .strict();
+export const contactBlockBody = z
+  .object({ reason: reasonText(5, 500) })
+  .strict();
+export const contactBlockClear = z
+  .object({ reason: reasonText(10, 500) })
+  .strict();
+export const contactBlocksQuery = z
+  .object({
+    status: z.enum(["open", "cleared", "all"]).default("open"),
+    search: z
+      .string()
+      .trim()
+      .max(100)
+      .regex(/^[\p{L}\p{N} @#()+._-]*$/u)
+      .optional(),
+    page: z.coerce.number().int().min(1).max(100000).default(1),
+  })
+  .strict();
+// Why a follow-up's time changed, sent with the follow-up form's change.
+export const followUpChangeReason = z
+  .object({
+    change_reason: z.enum(["customer_requested", "internal"]),
+    change_note: z.string().trim().max(500).optional(),
+  })
   .strict();

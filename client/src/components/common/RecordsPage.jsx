@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, date, pkr, localISO, localInput } from "../../lib/api";
 import { lostReasons, lostReasonLabel } from "../../lib/pipeline";
 import VisitConflicts from "../visits/VisitConflicts";
+import { FollowUpHistory } from "../leads/Protection";
 import {
   followUpState,
   followUpStateLabel,
@@ -22,7 +23,53 @@ import {
   Badge,
   useToast,
 } from "./UI";
+// Update 095: when an edit moves a follow-up's time, why: the customer
+// asked (checked against an answered call), or an internal reason. Kept in
+// the follow-up's history; a postponement without a customer request does
+// not reset how long a protected lead has been inactive.
+function FollowUpChangeReason({ value, onChange }) {
+  return (
+    <fieldset className="followup-change-reason">
+      <legend>Why is the follow-up time changing? *</legend>
+      <label>
+        <input
+          type="radio"
+          name="change_reason"
+          value="customer_requested"
+          checked={value.reason === "customer_requested"}
+          onChange={() => onChange({ ...value, reason: "customer_requested" })}
+        />
+        The customer asked for a different time
+      </label>
+      <label>
+        <input
+          type="radio"
+          name="change_reason"
+          value="internal"
+          checked={value.reason === "internal"}
+          onChange={() => onChange({ ...value, reason: "internal" })}
+        />
+        Internal reason (my schedule, the office)
+      </label>
+      <label>
+        Change note (optional)
+        <textarea
+          aria-label="Change note"
+          rows="2"
+          maxLength={500}
+          value={value.note}
+          onChange={(e) => onChange({ ...value, note: e.target.value })}
+        />
+      </label>
+    </fieldset>
+  );
+}
 export function ActivityForm({ entity, leadId, initial, onSave }) {
+  const [change, setChange] = useState({ reason: "", note: "" });
+  // An existing follow-up whose time is being edited.
+  const editingFollowUp = entity === "followups" && !!initial?.id;
+  const timeMoved = (value) =>
+    editingFollowUp && !!value && value !== localInput(initial.due_at);
   const leads = useQuery({
     queryKey: ["lead-options"],
     queryFn: ({ signal }) => api("/leads?limit=100", { signal }),
@@ -126,6 +173,12 @@ export function ActivityForm({ entity, leadId, initial, onSave }) {
       }
       onSave={(data) => {
         const body = { ...data, lead_id: leadId || data.lead_id };
+        if (timeMoved(data.due_at)) {
+          if (!change.reason)
+            throw new Error("Choose why the follow-up time is changing");
+          body.change_reason = change.reason;
+          if (change.note.trim()) body.change_note = change.note.trim();
+        }
         if (entity === "deals") {
           body.close_date = data.close_date || null;
           if (data.stage === "won" && !body.close_date)
@@ -149,7 +202,12 @@ export function ActivityForm({ entity, leadId, initial, onSave }) {
               exclude={initial?.id}
             />
           )
-        : null}
+        : editingFollowUp
+          ? ({ values }) =>
+              timeMoved(values.due_at) ? (
+                <FollowUpChangeReason value={change} onChange={setChange} />
+              ) : null
+          : null}
     </RecordForm>
   );
 }
@@ -403,6 +461,9 @@ export default function RecordsPage({
               setModal(null);
             }}
           />
+          {entity === "followups" && modal.id && (
+            <FollowUpHistory id={modal.id} />
+          )}
         </Modal>
       )}
     </>

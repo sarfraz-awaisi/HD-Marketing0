@@ -12,7 +12,9 @@ export const temperatureChoices = [
   ...temperatures.map((t) => [t.value, `${t.emoji} ${t.label}`]),
   ["none", "Not recorded yet"],
 ];
-export function PipelineFilters({ f, set }) {
+// Update 095: the focused pipeline filters by its own outcomes instead of
+// every call outcome (outcomes={false}).
+export function PipelineFilters({ f, set, outcomes = true }) {
   return (
     <>
       <LeadSearch value={f.q} onSearch={(q) => set({ q })} />
@@ -28,18 +30,20 @@ export function PipelineFilters({ f, set }) {
           </option>
         ))}
       </select>
-      <select
-        aria-label="Filter by call outcome"
-        value={f.outcome}
-        onChange={(e) => set({ outcome: e.target.value })}
-      >
-        <option value="">All outcomes</option>
-        {callOutcomes.map((o) => (
-          <option key={o} value={o}>
-            {o}
-          </option>
-        ))}
-      </select>
+      {outcomes && (
+        <select
+          aria-label="Filter by call outcome"
+          value={f.outcome}
+          onChange={(e) => set({ outcome: e.target.value })}
+        >
+          <option value="">All outcomes</option>
+          {callOutcomes.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      )}
       <CountryFilter
         value={f.country}
         onChange={(country) => set({ country })}

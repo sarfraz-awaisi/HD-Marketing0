@@ -15,6 +15,8 @@ const LeadPipeline = lazy(routeLoaders.LeadPipeline);
 const AgentPipelines = lazy(routeLoaders.AgentPipelines);
 const AgentPipeline = lazy(routeLoaders.AgentPipeline);
 const NeverAssigned = lazy(routeLoaders.NeverAssigned);
+const ProtectedLeads = lazy(routeLoaders.ProtectedLeads);
+const AutoShuffle = lazy(routeLoaders.AutoShuffle);
 const Inventory = lazy(routeLoaders.Inventory);
 const Dealers = lazy(routeLoaders.Dealers);
 const Targets = lazy(routeLoaders.Targets);
@@ -107,6 +109,10 @@ export default function App() {
                     path="leads/never-assigned"
                     element={<NeverAssigned />}
                   />
+                  {/* Update 095. */}
+                  <Route path="leads/protected" element={<ProtectedLeads />} />
+                  {/* Update 096: Shadow Mode only. */}
+                  <Route path="leads/auto-shuffle" element={<AutoShuffle />} />
                 </Route>
                 <Route path="inventory" element={<Inventory />} />
                 <Route path="dealers" element={<Dealers />} />

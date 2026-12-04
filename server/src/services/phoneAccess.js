@@ -24,24 +24,28 @@ export async function phoneAccessRpc(db, name, args) {
             ? "Visible lead numbers cannot load because required CRM database tables are missing. Ask your administrator to run the visible-contact database check and apply the missing migrations."
             : "Visible lead numbers need database migration 021 after 020, or a database API cache refresh. Ask your administrator to run the visible-contact repair in the Supabase project connected to this CRM."
           : "Protected phone numbers and security alerts need database migration 019 after 018. Ask your administrator to apply the CRM update."
-        : error.code === "P0002"
-          ? "Record or phone number not found"
-          : error.code === "42501"
-            ? "Access denied"
-            : error.code === "22023"
-              ? "Invalid security settings or filters"
-              : "The protected operation could not be completed. Please try again.",
+        : error.code === "HC451"
+          ? "This customer asked not to be contacted (Do Not Contact). Their number is not shown."
+          : error.code === "P0002"
+            ? "Record or phone number not found"
+            : error.code === "42501"
+              ? "Access denied"
+              : error.code === "22023"
+                ? "Invalid security settings or filters"
+                : "The protected operation could not be completed. Please try again.",
     ),
     {
       status: missing
         ? 503
-        : error.code === "P0002"
-          ? 404
-          : error.code === "42501"
-            ? 403
-            : error.code === "22023"
-              ? 400
-              : 503,
+        : error.code === "HC451"
+          ? 409
+          : error.code === "P0002"
+            ? 404
+            : error.code === "42501"
+              ? 403
+              : error.code === "22023"
+                ? 400
+                : 503,
     },
   );
 }
@@ -54,9 +58,17 @@ export async function leadContacts(db, req, rows) {
     p_request: req.id,
   });
   req.visibleLeadPhones = result.phones;
+  // Update 095: leads on Do Not Contact come back without a number and are
+  // marked, so no call or WhatsApp button is offered.
+  const blocked = new Set(result.blocked || []);
   // Update 065: the country of each number shown, for its flag.
   return rows.map((row) => {
     const phone = result.phones[row.id] || null;
-    return { ...row, phone, phone_country: numberCountry(phone) };
+    return {
+      ...row,
+      phone,
+      phone_country: numberCountry(phone),
+      ...(blocked.has(row.id) && { contact_blocked: true }),
+    };
   });
 }

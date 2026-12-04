@@ -9,6 +9,8 @@ import { Router } from "express";
 import multer from "multer";
 import { z } from "zod";
 import { adminOnly } from "../middleware/role.js";
+import { contactBlockError, protectionRouter } from "./protection.routes.js";
+import { shuffleRouter } from "./shuffle.routes.js";
 import {
   exportLimit,
   importLimit,
@@ -18,6 +20,7 @@ import {
 import { audit } from "../middleware/auditLogger.js";
 import {
   uuid,
+  followUpChangeReason,
   schemas,
   leadCreate,
   listQuery,
@@ -146,6 +149,9 @@ export function crmRouter(db, options = {}) {
   // Before the sales router's /reports/:type. Administrators and agents
   // (their own numbers, update 051); staff never reach it.
   router.use("/reports/drilldown", reportDrilldownRouter(db));
+  // Update 095: protected Lead pipeline, Do Not Contact, follow-up history.
+  router.use(protectionRouter(db));
+  router.use(shuffleRouter(db));
   router.use(salesRouter(db));
   router.use("/attendance", attendanceRouter(db));
   router.use("/admin/attendance/shifts", adminOnly, shiftsAdminRouter(db));
@@ -174,6 +180,23 @@ export function crmRouter(db, options = {}) {
         p_request: req.id,
       }),
     );
+  // Update 095: the same change through crm_mutate, with its reason.
+  const followUpChange = async (req, id, data, change) => {
+    const result = await db.rpc("followup_change", {
+      p_actor: req.user.id,
+      p_followup: id,
+      p_data: data,
+      p_reason: change.change_reason,
+      p_note: change.change_note || null,
+      p_request: req.id,
+    });
+    if (["PGRST202", "42883"].includes(result.error?.code))
+      throw Object.assign(
+        new Error("Follow-up reasons need CRM database update 095 after 094."),
+        { status: 503 },
+      );
+    return unwrap(result);
+  };
   router.get("/me", (req, res) => {
     const { portal } = z
       .object({ portal: z.enum(["agent", "admin", "staff"]).optional() })
@@ -1114,6 +1137,14 @@ export function crmRouter(db, options = {}) {
     const [result] = await leadContacts(db, req, [
       { id: uuid.parse(req.params.id) },
     ]);
+    // Update 095: a customer on Do Not Contact: no number, said plainly.
+    if (result.contact_blocked)
+      throw Object.assign(
+        new Error(
+          "This customer asked not to be contacted (Do Not Contact). Their number is not shown.",
+        ),
+        { status: 409 },
+      );
     req.phoneRevealResponse = true;
     res.set("Cache-Control", "no-store").json({ phone: result.phone });
   });
@@ -1152,11 +1183,16 @@ export function crmRouter(db, options = {}) {
       .object({ agent_id: uuid.nullable().optional() })
       .strict()
       .parse(req.body);
-    res.json({
-      agent_id: unwrap(
-        await assign(db, req, uuid.parse(req.params.id), body.agent_id),
-      ),
-    });
+    const result = await assign(
+      db,
+      req,
+      uuid.parse(req.params.id),
+      body.agent_id,
+    );
+    // Update 095: a lead on Do Not Contact is not given to an agent.
+    const blocked = contactBlockError(result.error);
+    if (blocked) throw blocked;
+    res.json({ agent_id: unwrap(result) });
   });
   // What the customer submitted through an advertisement's Google Sheet
   // (update 056): administrators and the lead's agent, as the database
@@ -1271,6 +1307,9 @@ export function crmRouter(db, options = {}) {
         ),
         { status: 503 },
       );
+    // Update 095: no call is logged with a customer on Do Not Contact.
+    const blocked = contactBlockError(result.error);
+    if (blocked) throw blocked;
     res
       .status(201)
       .json(await withFollowUp(req, lead.id, followUp, data, unwrap(result)));
@@ -1285,13 +1324,23 @@ export function crmRouter(db, options = {}) {
       );
     const lead = await ownedLead(db, req.user, req.params.id);
     const provider = callingProvider();
+    // Update 095: the number is read first, so no call (not even a failed
+    // one) is recorded for a customer on Do Not Contact; the database gives
+    // no number for them.
+    const phone = unwrap(await db.rpc("private_phone", { p_lead: lead.id }));
+    if (!phone)
+      throw Object.assign(
+        new Error(
+          "This lead has no number that can be called. A customer who asked not to be contacted is never called.",
+        ),
+        { status: 409 },
+      );
     // Persist intent before external side effects. Provider must support idempotency by this call ID.
     const row = await mutate(req, "calls", null, {
       lead_id: lead.id,
       status: "initiated",
     });
     try {
-      const phone = unwrap(await db.rpc("private_phone", { p_lead: lead.id }));
       const call = await provider.initiate({
         destination: phone,
         agent: req.user.id,
@@ -1699,6 +1748,25 @@ export function crmRouter(db, options = {}) {
       const id = uuid.parse(req.params.id);
       if (table === "targets" && req.user.role !== "admin")
         return res.status(403).json({ error: "Administrator access required" });
+      // Update 095: the follow-up form says why a follow-up's time changed
+      // (the customer asked, or an internal reason); the database records
+      // it with the change. Without it the change is recorded as before,
+      // with no reason given.
+      let change = null;
+      if (
+        table === "followups" &&
+        req.body &&
+        typeof req.body === "object" &&
+        ("change_reason" in req.body || "change_note" in req.body)
+      ) {
+        const { change_reason, change_note, ...rest } = req.body;
+        change = followUpChangeReason.parse(
+          change_note === undefined
+            ? { change_reason }
+            : { change_reason, change_note },
+        );
+        req.body = rest;
+      }
       const parsed = (
         table === "leads"
           ? req.user.role === "agent"
@@ -1796,7 +1864,9 @@ export function crmRouter(db, options = {}) {
             p_request: req.id,
           }),
         );
-      const saved = await mutate(req, table, id, data);
+      const saved = change
+        ? await followUpChange(req, id, data, change)
+        : await mutate(req, table, id, data);
       res.json(
         table === "calls" && followUp
           ? await withFollowUp(req, saved.lead_id, followUp, saved, saved)

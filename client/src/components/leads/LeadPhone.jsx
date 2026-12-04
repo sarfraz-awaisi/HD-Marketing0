@@ -2,6 +2,7 @@ import { Phone } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { Button } from "../common/UI";
 import { countryName, flagOf } from "../../lib/countries";
+import { DoNotContactBadge } from "./Protection";
 // The number a signed-in user may see: admins see every lead, agents only
 // their own; anything not in +country format is treated as unavailable.
 export function visiblePhone(lead, user) {
@@ -26,6 +27,9 @@ export function PhoneFlag({ country }) {
 }
 export default function LeadPhone({ lead, onCall }) {
   const { user } = useAuth();
+  // Update 095: the customer asked not to be contacted; no number, no
+  // Call button.
+  if (lead.contact_blocked) return <DoNotContactBadge />;
   const phone = visiblePhone(lead, user);
   if (!phone)
     return <span className="lead-phone-number">Number unavailable</span>;

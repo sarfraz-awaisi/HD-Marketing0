@@ -80,17 +80,14 @@ export default function ImportedFiles({ assignable = false }) {
       <div className="page-heading file-page-heading">
         <div>
           <span className="eyebrow">LEADS ORGANIZED BY FILE</span>
-          <h1>{admin ? "Task assign" : "Assigned leads"}</h1>
+          <h1>{admin ? "Task assign" : "Lead files"}</h1>
           <p>
             {admin
               ? "Assign an imported CSV or Excel file and its leads to an agent."
               : "Open an assigned file to work through its customer leads."}
           </p>
         </div>
-        <Link
-          className="button secondary"
-          to={admin ? "/leads" : "/leads?view=all"}
-        >
+        <Link className="button secondary" to="/leads">
           {admin ? "Import CSV / Excel" : "All my leads"}
         </Link>
       </div>

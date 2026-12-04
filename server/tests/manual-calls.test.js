@@ -653,23 +653,26 @@ describe("P1 API and production capabilities", () => {
     vi.stubEnv("CALL_PROVIDER", "mock");
     const client = database(),
       app = createApp(trustedMfaFixture(client));
-    client.rpc.mockImplementationOnce(async (name, args) => ({
-      data: (
-        await one("select crm_mutate($1,$2,$3::jsonb,$4,$5) value", [
-          args.p_table,
-          args.p_id,
-          JSON.stringify(args.p_data),
-          args.p_actor,
-          args.p_request,
-        ])
-      ).value,
-    }));
+    // The first change (the call's intent) runs in the database; the
+    // number is read before it (update 095).
+    let first = true;
     const original = client.rpc.getMockImplementation();
-    client.rpc.mockImplementation(async (name, args) =>
-      name === "private_phone"
-        ? { data: "+923001234567" }
-        : original(name, args),
-    );
+    client.rpc.mockImplementation(async (name, args) => {
+      if (name === "private_phone") return { data: "+923001234567" };
+      if (name !== "crm_mutate" || !first) return original(name, args);
+      first = false;
+      return {
+        data: (
+          await one("select crm_mutate($1,$2,$3::jsonb,$4,$5) value", [
+            args.p_table,
+            args.p_id,
+            JSON.stringify(args.p_data),
+            args.p_actor,
+            args.p_request,
+          ])
+        ).value,
+      };
+    });
     const response = await request(app)
       .post(`/api/leads/${lead}/call`)
       .set("Authorization", "Bearer " + agent);

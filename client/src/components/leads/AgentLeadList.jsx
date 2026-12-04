@@ -12,11 +12,19 @@ import { ErrorBox, Loader, Pagination, Table, useToast } from "../common/UI";
 import LeadPhone from "./LeadPhone";
 import CallDialog from "../calls/CallDialog";
 import { ActiveFilters, LeadSearch } from "./LeadSearch";
-import { CustomerCell, DetailsLink, LastCallCell } from "./LeadCells";
-// An agent's Assigned leads (updates 052 and 053): one file's leads, or all
-// of them, for the day's calling. # is the row's place in the list. The
-// database searches every page by name or contact number and returns only
-// the agent's own leads; a file keeps its import order.
+import {
+  CustomerCell,
+  DetailsLink,
+  LastCallCell,
+  TemperatureBadge,
+} from "./LeadCells";
+import { temperatures, temperatureText } from "../../lib/temperature";
+// An agent's Assigned leads (updates 052 and 053): all of their leads (the
+// page My leads opens on, update 094), or one file's leads, for the day's
+// calling. # is the row's place in the list. The database searches every
+// page by name or contact number and returns only the agent's own leads; a
+// file keeps its import order. Update 094 adds the Hot, Warm and Cold
+// filter, worked out in the database as in the Lead pipeline.
 const callLabels = {
   uncalled: "New Leads",
   missed: "Missed first call",
@@ -31,6 +39,7 @@ export default function AgentLeadList({ importId }) {
     "q",
     "call",
     "outcome",
+    "temperature",
     "assignment",
     "page",
   ]);
@@ -44,6 +53,7 @@ export default function AgentLeadList({ importId }) {
     ...(f.q ? { search: f.q } : {}),
     ...(f.call ? { call: f.call } : {}),
     ...(f.outcome ? { outcome: f.outcome } : {}),
+    ...(f.temperature ? { temperature: f.temperature } : {}),
     ...(f.assignment ? { assignment: f.assignment } : {}),
   });
   const q = useQuery({
@@ -59,10 +69,28 @@ export default function AgentLeadList({ importId }) {
     enabled: !!importId,
   });
   const filters = [
+    // One file's leads: removing the file shows All my leads again, with
+    // the other filters kept.
+    ...(importId
+      ? [
+          [
+            `File: ${file.data?.file_name || "Loading file…"}`,
+            () => change({ import_id: null, page: null }),
+          ],
+        ]
+      : []),
     ...(f.q ? [[`Search: ${f.q}`, () => set({ q: null })]] : []),
     ...(f.call ? [[callLabels[f.call], () => set({ call: null })]] : []),
     ...(f.outcome
       ? [[`Last call: ${f.outcome}`, () => set({ outcome: null })]]
+      : []),
+    ...(f.temperature
+      ? [
+          [
+            `Temperature: ${temperatureText(f.temperature)}`,
+            () => set({ temperature: null }),
+          ],
+        ]
       : []),
     ...(f.assignment
       ? [["Reassigned to me", () => set({ assignment: null })]]
@@ -70,21 +98,20 @@ export default function AgentLeadList({ importId }) {
   ];
   const reset = () =>
     change({
+      import_id: null,
       q: null,
       call: null,
       outcome: null,
+      temperature: null,
       assignment: null,
       page: null,
     });
   return (
     <>
-      <Link className="back-link" to="/leads">
-        ← Assigned files
-      </Link>
       <div className="page-heading">
         <div>
-          <span className="eyebrow">RELATIONSHIPS THAT MOVE BUSINESS</span>
-          <h1>Assigned leads</h1>
+          <span className="eyebrow">ASSIGNED LEADS</span>
+          <h1>All my leads</h1>
           <p>
             {importId
               ? `File: ${file.data?.file_name || "Loading file…"}`
@@ -92,6 +119,9 @@ export default function AgentLeadList({ importId }) {
           </p>
         </div>
         <div className="actions">
+          <Link className="button secondary" to="/leads?view=files">
+            Lead files
+          </Link>
           <Link className="button secondary" to="/leads/pipeline">
             Lead pipeline
           </Link>
@@ -122,6 +152,18 @@ export default function AgentLeadList({ importId }) {
             {callOutcomes.map((o) => (
               <option key={o} value={o}>
                 {o}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by temperature"
+            value={f.temperature}
+            onChange={(e) => set({ temperature: e.target.value })}
+          >
+            <option value="">All temperatures</option>
+            {temperatures.map((t) => (
+              <option key={t.value} value={t.value}>
+                {`${t.emoji} ${t.label}`}
               </option>
             ))}
           </select>
@@ -183,6 +225,11 @@ export default function AgentLeadList({ importId }) {
                     key: "last_call",
                     label: "Last contact",
                     render: (r) => <LastCallCell lead={r} />,
+                  },
+                  {
+                    key: "temperature",
+                    label: "Temperature",
+                    render: (r) => <TemperatureBadge value={r.temperature} />,
                   },
                   {
                     key: "details",
