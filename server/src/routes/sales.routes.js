@@ -31,6 +31,9 @@ import { teamCsv } from "../services/teamPerformance.js";
 export async function salesRpc(db, name, args, update = "038 after 037") {
   const { data, error } = await db.rpc(name, args);
   if (!error) return data;
+  // Update 095/096: a Do Not Contact refusal names the lead; never generic.
+  if (/^HD-\d+: this customer asked not to be contacted/.test(error.message || ""))
+    throw Object.assign(new Error(error.message), { status: 409 });
   const missing = ["PGRST202", "PGRST205", "42883", "42P01", "42703"].includes(
     error.code,
   );

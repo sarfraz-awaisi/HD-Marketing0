@@ -217,6 +217,9 @@ describe("call button and call dialog", () => {
     });
     fireEvent.click(screen.getByLabelText("Warm"));
     fireEvent.click(screen.getByRole("button", { name: "Save call" }));
+    // Update 095: after an answered Interested call the agent is offered
+    // My Lead Pipeline; Not now closes the dialog (the call is saved).
+    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
@@ -302,6 +305,7 @@ describe("call button and call dialog", () => {
     );
     fireEvent.change(followUpField, { target: { value: followUp } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save call" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );

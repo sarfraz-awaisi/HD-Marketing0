@@ -34,12 +34,14 @@ export default function Leads() {
   const { user } = useAuth();
   const [params] = useSearchParams();
   const importId = params.get("import_id");
-  // Agents: their assigned files, then Assigned leads (update 052).
+  // Agents open All my leads directly; one file's leads keep their address
+  // (?import_id=), and the list of files is at ?view=files. Older links
+  // with ?view=all still open All my leads.
   if (user.role === "agent")
-    return importId || params.get("view") === "all" ? (
-      <AgentLeadList key={importId || "all"} importId={importId} />
-    ) : (
+    return params.get("view") === "files" && !importId ? (
       <ImportedFiles />
+    ) : (
+      <AgentLeadList key={importId || "all"} importId={importId} />
     );
   // Administrators (agents and staff never reach this page otherwise):
   // All leads, with import and Add lead (update 057).

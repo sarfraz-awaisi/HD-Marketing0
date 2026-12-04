@@ -1,6 +1,9 @@
 export async function metaRpc(db, name, args = {}) {
   const { data, error } = await db.rpc(name, args);
   if (!error) return data;
+  // Update 095/096: a Do Not Contact refusal names the lead; never generic.
+  if (/^HD-\d+: this customer asked not to be contacted/.test(error.message || ""))
+    throw Object.assign(new Error(error.message), { status: 409 });
   const missing = ["PGRST202", "PGRST205", "42P01", "42883"].includes(
     error.code,
   );

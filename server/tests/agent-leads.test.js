@@ -602,8 +602,11 @@ describe("the my-leads API", () => {
       "view=pipeline&source=CSV",
       "view=pipeline&call=missed",
       "view=assigned&status=won",
-      "view=assigned&temperature=hot",
       "view=assigned&sort=temperature",
+      // Update 095: the focused pipeline's filters only with it.
+      "view=assigned&focus=pipeline",
+      "view=pipeline&category=interested",
+      "view=pipeline&protection=protected",
       "view=pipeline&sort=file",
       "status=booked",
       "temperature=boiling",
@@ -615,6 +618,14 @@ describe("the my-leads API", () => {
         .set(as(ali));
       expect(res.status, query).toBe(400);
     }
+    // Update 094: Assigned leads filters by temperature.
+    expect(
+      (
+        await request(app())
+          .get("/api/my-leads?view=assigned&temperature=hot")
+          .set(as(ali))
+      ).status,
+    ).toBe(200);
     await expect(
       list({ view: "pipeline", import: saras.id }),
     ).rejects.toMatchObject({ code: "22023" });

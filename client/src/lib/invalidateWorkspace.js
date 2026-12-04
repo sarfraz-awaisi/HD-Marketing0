@@ -41,6 +41,12 @@ const leadKeys = new Set([
   "notifications",
   "visit-calendar",
   "visit-conflicts",
+  // Update 095: protection, Do Not Contact and follow-up history.
+  "lead-safeguards",
+  "protections",
+  "protection-overview",
+  "contact-blocks",
+  "followup-history",
 ]);
 export function invalidateWorkspace(client, family = "leads") {
   const keys =

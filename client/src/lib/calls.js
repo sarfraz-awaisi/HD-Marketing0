@@ -43,11 +43,15 @@ export function callMethodLabel(call) {
   );
 }
 
-// After a call is saved: whether the promised follow-up was scheduled.
+// After a call is saved: whether the promised follow-up was scheduled, and
+// (update 095) whether the agent added the lead to their Lead pipeline.
 export function followUpNotice(result, date) {
   if (result?.followup_error)
     return `Call saved, but its follow-up was not: ${result.followup_error} Schedule it from the lead or under Follow-ups.`;
+  const kept = result?.protection?.protected
+    ? " Added to My Lead Pipeline."
+    : "";
   if (result?.followup)
-    return `Call saved. Follow-up scheduled for ${date(result.followup.due_at)}.`;
-  return null;
+    return `Call saved. Follow-up scheduled for ${date(result.followup.due_at)}.${kept}`;
+  return kept ? `Call saved.${kept}` : null;
 }

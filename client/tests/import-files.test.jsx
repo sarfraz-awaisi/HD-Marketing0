@@ -315,7 +315,8 @@ describe("file assignment screens", () => {
     mocks.auth.user = { id: agent, role: "agent", name: "File agent" };
     files[0].assigned_agent = agent;
     const user = userEvent.setup();
-    workspace("/leads");
+    // Assigned leads opens All my leads; the files are a step away.
+    workspace("/leads?view=files");
     const file = await screen.findByRole("link", { name: /Lahore leads.csv/ });
     expect(
       screen.queryByRole("button", { name: "Assign file" }),
@@ -360,7 +361,13 @@ describe("file assignment screens", () => {
         )
         .every(([path]) => path.includes("import_id=" + first)),
     ).toBe(true);
-    await user.click(screen.getByRole("link", { name: /Assigned files/ }));
+    // The file is a removable filter of All my leads.
+    expect(
+      screen.getByRole("button", {
+        name: "Remove filter File: Lahore leads.csv",
+      }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Lead files" }));
     await user.click(await screen.findByRole("link", { name: "All my leads" }));
     expect(
       await screen.findByRole("link", {
@@ -385,13 +392,13 @@ describe("file assignment screens", () => {
   });
   it("keeps individual leads reachable when no files are assigned", async () => {
     mocks.auth.user = { id: other, role: "agent", name: "Other agent" };
-    workspace("/leads");
+    workspace("/leads?view=files");
     expect(
       await screen.findByText(/No files assigned yet/),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "All my leads" })).toHaveAttribute(
       "href",
-      "/leads?view=all",
+      "/leads",
     );
   });
 });

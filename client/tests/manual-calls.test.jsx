@@ -195,6 +195,9 @@ describe("P1 manual calling screens", () => {
     );
     await user.click(screen.getByLabelText("Hot"));
     await user.click(screen.getByRole("button", { name: "Save call" }));
+    // Update 095: an agent's answered Interested call offers My Lead
+    // Pipeline next; the call is already saved.
+    await user.click(await screen.findByRole("button", { name: "Not now" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
@@ -310,6 +313,7 @@ describe("P1 manual calling screens", () => {
     expect(screen.getByLabelText("Agent notes")).toHaveValue("Keep this draft");
     saveError = null;
     await user.click(screen.getByRole("button", { name: "Save call" }));
+    await user.click(await screen.findByRole("button", { name: "Not now" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
@@ -337,6 +341,7 @@ describe("P1 manual calling screens", () => {
     await act(async () => {
       resolve();
     });
+    await user.click(await screen.findByRole("button", { name: "Not now" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );

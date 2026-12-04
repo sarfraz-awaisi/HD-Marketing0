@@ -9,8 +9,10 @@ import { useUrlFilters } from "../../lib/useUrlFilters";
 import { followUpNotice } from "../../lib/calls";
 import { formatLeadNo } from "../../lib/formatLeadNo";
 import {
+  Button,
   ErrorBox,
   Loader,
+  Modal,
   Pagination,
   Table,
   useToast,
@@ -31,6 +33,16 @@ import {
   NoteCell,
   TemperatureBadge,
 } from "../../components/leads/LeadCells";
+import {
+  ProtectionBadge,
+  ProtectPrompt,
+} from "../../components/leads/Protection";
+import {
+  categoryLabel,
+  pipelineOutcomes,
+  protectionCategories,
+  protectionStateShort,
+} from "../../lib/protection";
 // Lead pipeline (updates 052 and 053): the agent's own leads with an
 // answered call, latest contact first. Search, temperature and the latest
 // call's outcome work together in the database, across every page. A
@@ -41,6 +53,16 @@ import {
 // too) or an answered call is in the pipeline, latest call first; and No
 // longer yours lists, read-only, the leads the agent called that now belong
 // to someone else, with only the agent's own calls and notes.
+// Update 095: the Lead pipeline opens on the focused pipeline: leads whose
+// latest conversation was Interested, Follow-up required, Deal discussion
+// or Site visit scheduled, and the agent's protected leads, with their
+// protection. All called keeps every called lead, as before.
+const protectionChoices = [
+  ["protected", "Protected"],
+  ["unprotected", "Not protected yet"],
+  ["attention", protectionStateShort.attention],
+  ["review", protectionStateShort.review],
+];
 export default function LeadPipeline() {
   const { user } = useAuth(),
     location = useLocation(),
@@ -54,9 +76,13 @@ export default function LeadPipeline() {
     "country",
     "page",
     "view",
+    "category",
+    "protection",
   ]);
   const moved = f.view === "moved";
-  const [dialLead, setDialLead] = useState(null);
+  const focused = !f.view;
+  const [dialLead, setDialLead] = useState(null),
+    [protectLead, setProtectLead] = useState(null);
   const page = Math.max(1, Number(f.page) || 1);
   const set = (values) => change({ ...values, page: null });
   const params = new URLSearchParams({
@@ -64,8 +90,11 @@ export default function LeadPipeline() {
     page,
     ...(f.q ? { search: f.q } : {}),
     ...(f.temperature ? { temperature: f.temperature } : {}),
-    ...(f.outcome ? { outcome: f.outcome } : {}),
+    ...(f.outcome && !focused ? { outcome: f.outcome } : {}),
     ...(f.country ? { country: f.country } : {}),
+    ...(focused ? { focus: "pipeline" } : {}),
+    ...(focused && f.category ? { category: f.category } : {}),
+    ...(focused && f.protection ? { protection: f.protection } : {}),
   });
   const q = useQuery({
     queryKey: ["my-leads", user.id, params.toString()],
@@ -87,22 +116,45 @@ export default function LeadPipeline() {
   });
   const showView = (view) =>
     change({
-      view: view === "moved" ? "moved" : null,
+      view: ["moved", "all"].includes(view) ? view : null,
       q: null,
       temperature: null,
       outcome: null,
       country: null,
+      category: null,
+      protection: null,
       page: null,
     });
-  const filters = pipelineFilterChips(f, set);
+  const filters = [
+    ...pipelineFilterChips(focused ? { ...f, outcome: "" } : f, set),
+    ...(focused && f.category
+      ? [
+          [
+            `Outcome: ${categoryLabel(f.category)}`,
+            () => set({ category: null }),
+          ],
+        ]
+      : []),
+    ...(focused && f.protection
+      ? [
+          [
+            `Protection: ${protectionChoices.find(([v]) => v === f.protection)?.[1] || f.protection}`,
+            () => set({ protection: null }),
+          ],
+        ]
+      : []),
+  ];
   const reset = () =>
     change({
       q: null,
       temperature: null,
       outcome: null,
       country: null,
+      category: null,
+      protection: null,
       page: null,
     });
+  const categories = q.data?.categories;
   const counts = q.data?.temperatures;
   // Update 055: both counts cover every lead, whatever the filters.
   const totals = q.data?.pipeline_counts;
@@ -113,9 +165,9 @@ export default function LeadPipeline() {
           <span className="eyebrow">YOUR CALLED LEADS</span>
           <h1>Lead pipeline</h1>
           <p>
-            Every lead of yours with a call outcome saved (No answer and Busy
-            too) or an answered call, latest call first. Leads you called that
-            now belong to someone else are under No longer yours.
+            {focused
+              ? "Your leads whose latest conversation was Interested, Follow-up required, Deal discussion or Site visit scheduled, and the leads you added to My Lead Pipeline. A protected lead stays with you and is not transferred automatically; you are still responsible for following up."
+              : "Every lead of yours with a call outcome saved (No answer and Busy too) or an answered call, latest call first. Leads you called that now belong to someone else are under No longer yours."}
           </p>
         </div>
         <div className="actions">
@@ -155,7 +207,8 @@ export default function LeadPipeline() {
       )}
       <div className="review-tabs" role="tablist" aria-label="Pipeline view">
         {[
-          ["", "Your leads"],
+          ["", "Focused pipeline"],
+          ["all", "All called"],
           ["moved", "No longer yours"],
         ].map(([value, label]) => (
           <button
@@ -179,6 +232,58 @@ export default function LeadPipeline() {
         />
       ) : (
         <>
+          {focused && categories && (
+            <div
+              className="pipeline-categories"
+              role="group"
+              aria-label="Focused pipeline by outcome"
+            >
+              <button
+                type="button"
+                className="category-count"
+                aria-pressed={!f.category}
+                onClick={() => set({ category: null })}
+              >
+                <span>All</span>
+                <b>{categories.total}</b>
+              </button>
+              {protectionCategories.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className="category-count"
+                  aria-pressed={f.category === value}
+                  onClick={() =>
+                    set({ category: f.category === value ? null : value })
+                  }
+                >
+                  <span>{label}</span>
+                  <b>{categories[value]}</b>
+                </button>
+              ))}
+              <button
+                type="button"
+                className="category-count protected"
+                aria-pressed={f.protection === "protected"}
+                onClick={() =>
+                  set({
+                    protection:
+                      f.protection === "protected" ? null : "protected",
+                  })
+                }
+              >
+                <span>Protected</span>
+                <b>{categories.protected}</b>
+              </button>
+              {categories.needs_attention > 0 && (
+                <span className="category-attention" role="note">
+                  {categories.needs_attention} protected lead
+                  {categories.needs_attention === 1 ? " needs" : "s need"}{" "}
+                  attention
+                </span>
+              )}
+            </div>
+          )}
           {counts && (
             <div
               className="temperature-summary"
@@ -203,7 +308,21 @@ export default function LeadPipeline() {
           )}
           <section className="panel">
             <div className="toolbar lead-toolbar">
-              <PipelineFilters f={f} set={set} />
+              <PipelineFilters f={f} set={set} outcomes={!focused} />
+              {focused && (
+                <select
+                  aria-label="Filter by protection"
+                  value={f.protection}
+                  onChange={(e) => set({ protection: e.target.value })}
+                >
+                  <option value="">Any protection</option>
+                  {protectionChoices.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
             <ActiveFilters items={filters} onReset={reset} />
             <ErrorBox error={q.error} />
@@ -220,7 +339,9 @@ export default function LeadPipeline() {
                     empty={
                       filters.length
                         ? "No pipeline leads match these filters. Reset filters to see your whole pipeline."
-                        : "No called leads yet. A lead appears here once you save a call outcome on it."
+                        : focused
+                          ? "No leads in your focused pipeline yet. A lead appears here after a conversation marked Interested, Follow-up required, Deal discussion or Site visit scheduled. Every called lead is under All called."
+                          : "No called leads yet. A lead appears here once you save a call outcome on it."
                     }
                     columns={[
                       {
@@ -241,6 +362,29 @@ export default function LeadPipeline() {
                         render: (r) => (
                           <TemperatureBadge value={r.temperature} />
                         ),
+                      },
+                      {
+                        key: "protection",
+                        label: "Protection",
+                        render: (r) =>
+                          r.protection ? (
+                            <ProtectionBadge protection={r.protection} />
+                          ) : !r.contact_blocked &&
+                            pipelineOutcomes.includes(
+                              r.last_contact_outcome,
+                            ) ? (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              className="protect-button"
+                              aria-label={`Add ${r.name} to My Lead Pipeline`}
+                              onClick={() => setProtectLead(r)}
+                            >
+                              Add to My Lead Pipeline
+                            </Button>
+                          ) : (
+                            <span className="muted">—</span>
+                          ),
                       },
                       {
                         key: "note",
@@ -274,6 +418,23 @@ export default function LeadPipeline() {
             )}
           </section>
         </>
+      )}
+      {protectLead && (
+        <Modal
+          title="Add to My Lead Pipeline"
+          onClose={() => setProtectLead(null)}
+        >
+          <ProtectPrompt
+            lead={protectLead}
+            outcome={protectLead.last_contact_outcome}
+            onSkip={() => setProtectLead(null)}
+            onDone={() => {
+              setProtectLead(null);
+              invalidateWorkspace(qc);
+              toast("Added to My Lead Pipeline");
+            }}
+          />
+        </Modal>
       )}
       {dialLead && (
         <CallDialog

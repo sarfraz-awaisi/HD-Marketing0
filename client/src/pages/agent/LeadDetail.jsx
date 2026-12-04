@@ -27,6 +27,11 @@ import LeadKycDocuments from "../../components/documents/LeadKycDocuments";
 import EditLeadName from "../../components/leads/EditLeadName";
 import AdInquiries from "../../components/leads/AdInquiries";
 import { WorkspaceBadges } from "../../components/leads/LeadCells";
+import {
+  LeadSafeguards,
+  ProtectPrompt,
+} from "../../components/leads/Protection";
+import { pipelineOutcomes } from "../../lib/protection";
 export default function LeadDetail() {
   const { id } = useParams(),
     { user } = useAuth(),
@@ -39,7 +44,10 @@ export default function LeadDetail() {
     [busy, setBusy] = useState(false),
     // A follow-up that failed after its call was saved: saved again on its
     // own, so the call is never logged twice.
-    [retry, setRetry] = useState(null);
+    [retry, setRetry] = useState(null),
+    // Update 095: the outcome of an agent's call that can add the lead to
+    // their Lead pipeline.
+    [protectOutcome, setProtectOutcome] = useState("");
   const manualPending = useRef(false);
   // Server configuration: fetched once, not again for every lead opened.
   const capabilities = useQuery({
@@ -68,8 +76,25 @@ export default function LeadDetail() {
     setCall(null);
   };
   // After a call is saved: say whether its follow-up was scheduled, or open
-  // the follow-up form with the chosen time if that part failed.
-  const afterCall = (result) => {
+  // the follow-up form with the chosen time if that part failed. Update
+  // 095: after an agent's answered pipeline outcome, offer to add the lead
+  // to their Lead pipeline (the call is saved either way).
+  const afterCall = (result, data) => {
+    if (
+      !result?.followup_error &&
+      user.role === "agent" &&
+      data?.answered &&
+      pipelineOutcomes.includes(data.outcome) &&
+      // Not asked again for a lead already in the pipeline.
+      !qc.getQueryData(["lead-safeguards", id])?.protection
+    ) {
+      invalidateWorkspace(qc);
+      toast(followUpNotice(result, date) || "Call saved");
+      setCall(null);
+      setProtectOutcome(data.outcome);
+      setModal("protect");
+      return;
+    }
     if (!result?.followup_error)
       return refresh(followUpNotice(result, date) || "Saved");
     invalidateWorkspace(qc);
@@ -126,9 +151,7 @@ export default function LeadDetail() {
             ? location.state.back
             : lead.import_id
               ? `/leads?import_id=${lead.import_id}`
-              : user.role === "agent"
-                ? "/leads?view=all"
-                : "/leads"
+              : "/leads"
         }
       >
         ← Back to leads
@@ -298,6 +321,10 @@ export default function LeadDetail() {
           )}
         </section>
       </div>
+      {/* Update 095: the lead's protection and Do Not Contact. */}
+      {(user.role === "admin" || lead.assigned_agent === user.id) && (
+        <LeadSafeguards key={"safeguards" + id} lead={lead} role={user.role} />
+      )}
       <AdInquiries key={"inquiries" + id} lead={lead} />
       <LeadKycDocuments key={id} leadId={id} />
       {modal === "dial" && (
@@ -321,6 +348,7 @@ export default function LeadDetail() {
               followups: "Schedule follow-up",
               visits: "Schedule site visit",
               deals: "Add deal",
+              protect: "Add to My Lead Pipeline",
             }[modal]
           }
           onClose={() => {
@@ -398,8 +426,15 @@ export default function LeadDetail() {
                   method: "POST",
                   body: data,
                 });
-                afterCall(result);
+                afterCall(result, data);
               }}
+            />
+          ) : modal === "protect" ? (
+            <ProtectPrompt
+              lead={lead}
+              outcome={protectOutcome}
+              onSkip={() => setModal("")}
+              onDone={() => refresh("Added to My Lead Pipeline")}
             />
           ) : modal === "call" ? (
             <>

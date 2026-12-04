@@ -225,6 +225,7 @@ describe("Assigned leads", () => {
       "Phone",
       "First call",
       "Last contact",
+      "Temperature",
       "Actions",
     ]);
     expect(cells(table, 0).slice(0, 3)).toEqual(["1", "2", "3"]);
@@ -284,12 +285,12 @@ describe("Assigned leads", () => {
     expect(await screen.findByLabelText("Search leads")).toHaveValue(
       "customer 2",
     );
+    // The file is one of the filters (All my leads): Reset clears it too.
     await user.click(screen.getByRole("button", { name: "Reset filters" }));
     await waitFor(() =>
       expect(listCalls().at(-1)).toEqual({
         view: "assigned",
         page: "1",
-        import_id: file,
       }),
     );
   });
@@ -340,7 +341,9 @@ describe("Lead pipeline", () => {
       }),
       row(3, { temperature: null }),
     ];
-    open("/leads/pipeline");
+    // Update 095: every call outcome is filtered under All called; the
+    // focused pipeline has its own outcomes.
+    open("/leads/pipeline?view=all");
     expect(
       await screen.findByRole("heading", { name: "Lead pipeline" }),
     ).toBeInTheDocument();
@@ -370,6 +373,7 @@ describe("Lead pipeline", () => {
       "Customer",
       "Phone",
       "Temperature",
+      "Protection",
       "Agent notes",
       "Latest call",
       "Next follow-up",
@@ -395,7 +399,7 @@ describe("Lead pipeline", () => {
       ]),
     );
     expect(cells(screen.getByRole("table"), 0)).toEqual(["1"]);
-    expect(cells(screen.getByRole("table"), 5)[0]).toContain(
+    expect(cells(screen.getByRole("table"), 6)[0]).toContain(
       "Later call: Number off",
     );
     // Update 093: leads never reached are in the pipeline too, so there is
@@ -421,8 +425,8 @@ describe("Lead pipeline", () => {
     ];
     open("/leads/pipeline");
     const table = await screen.findByRole("table");
-    expect(cells(table, 4)[1]).toMatch(/^Call after Friday/);
-    expect(cells(table, 4)[2]).toBe("No notes yet");
+    expect(cells(table, 5)[1]).toMatch(/^Call after Friday/);
+    expect(cells(table, 5)[2]).toBe("No notes yet");
     const more = within(table).getByRole("button", { name: "Read more" });
     expect(more).toHaveAttribute("aria-expanded", "false");
     await user.click(more);
@@ -456,7 +460,7 @@ describe("Lead pipeline", () => {
     );
     const table = await screen.findByRole("table");
     expect(
-      cells(table, 5).map((c) => c.replace(/^.*?(Interested)/, "$1")),
+      cells(table, 6).map((c) => c.replace(/^.*?(Interested)/, "$1")),
     ).toEqual([
       "Interested",
       "InterestedLogged by an administrator",
@@ -465,9 +469,14 @@ describe("Lead pipeline", () => {
     ]);
   });
   it("explains an empty pipeline", async () => {
+    const user = userEvent.setup();
     leads = [];
     counts = { hot: 0, warm: 0, cold: 0, none: 0 };
     open("/leads/pipeline");
+    expect(
+      await screen.findByText(/No leads in your focused pipeline yet/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "All called" }));
     expect(
       await screen.findByText(
         /A lead appears here once you save a call outcome on it/,
@@ -528,7 +537,7 @@ describe("Lead pipeline", () => {
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Filter by temperature")).toBe(null);
     // Back to the agent's own leads.
-    await user.click(screen.getByRole("tab", { name: "Your leads" }));
+    await user.click(screen.getByRole("tab", { name: "Focused pipeline" }));
     expect(
       await screen.findByLabelText("Filter by temperature"),
     ).toBeInTheDocument();

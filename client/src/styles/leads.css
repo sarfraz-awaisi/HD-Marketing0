@@ -181,7 +181,7 @@
 }
 /* Assigned leads has six columns, so it needs less width than other lists. */
 .assigned-table .lead-record-table:has(th[data-field="phone"]) {
-  min-width: 760px;
+  min-width: 860px;
 }
 .temperature-summary {
   display: flex;
@@ -1029,4 +1029,199 @@ dialog.auto-assign-dialog {
 .auto-assign-note {
   margin: 0;
   color: var(--success);
+}
+/* Update 095: the protected Lead pipeline and Do Not Contact. */
+.protection-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+  background: var(--success-soft);
+  color: var(--success);
+}
+.protection-badge.attention {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.protection-badge.review,
+.protection-badge.dnc {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.protection-badge svg {
+  flex: none;
+}
+.protection-flags {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+.protect-button {
+  white-space: nowrap;
+}
+.protect-prompt {
+  display: grid;
+  gap: var(--space-3);
+}
+.protect-prompt h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.protect-prompt p {
+  margin: 0;
+}
+.protect-prompt label,
+.reason-form label {
+  display: grid;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+.protect-prompt textarea,
+.reason-form textarea {
+  width: 100%;
+}
+.protect-prompt footer {
+  justify-content: flex-end;
+}
+.reason-form {
+  display: grid;
+  gap: var(--space-3);
+}
+.reason-form p {
+  margin: 0;
+}
+.reason-form footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.review-actions,
+.followup-change-reason {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.review-actions label,
+.followup-change-reason > label:not(:last-child) {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 400;
+}
+.followup-change-reason {
+  margin-top: var(--space-3);
+}
+.followup-change-reason > label:last-child {
+  display: grid;
+  gap: var(--space-1);
+}
+.lead-safeguards {
+  margin-top: var(--space-4);
+}
+.lead-safeguards .protection-summary {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+.lead-safeguards dl {
+  margin: 0;
+}
+.lead-safeguards .dnc-button {
+  margin-top: var(--space-3);
+}
+.dnc-notice {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+}
+.dnc-notice p {
+  margin: 0;
+}
+.pipeline-categories {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+}
+.category-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface, #fff);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+.category-count b {
+  font-size: 18px;
+  color: var(--ink);
+}
+.category-count.protected b {
+  color: var(--success);
+}
+.category-count[aria-pressed="true"] {
+  border-color: var(--brand-navy);
+  box-shadow: inset 0 0 0 1px var(--brand-navy);
+}
+.category-count:focus-visible {
+  outline: 2px solid var(--brand-navy);
+  outline-offset: 2px;
+}
+.category-attention {
+  color: var(--warning);
+  font-weight: 600;
+}
+.followup-history {
+  margin-top: var(--space-4);
+}
+.followup-history h3 {
+  margin: 0 0 var(--space-2);
+}
+.followup-history ol,
+.protection-history {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: 20px;
+}
+.followup-history li small,
+.protection-history li small {
+  display: block;
+  color: var(--ink-3);
+}
+.protection-table .lead-record-table,
+.protection-table table {
+  min-width: 980px;
+}
+.protection-overview-table table {
+  min-width: 860px;
+}
+@media (max-width: 640px) {
+  .category-count {
+    flex: 1 1 calc(50% - 10px);
+    justify-content: space-between;
+  }
+  .category-attention {
+    flex-basis: 100%;
+  }
 }

@@ -20,6 +20,8 @@ import {
   ScrollText,
   Settings,
   ShieldAlert,
+  ShieldCheck,
+  Shuffle,
   Store,
   Target,
   TrendingUp,
@@ -39,8 +41,8 @@ import {
 // agent's My leads holds Assigned leads and the Lead pipeline (update 052),
 // an administrator's Leads all leads and the Lead pipeline of each agent
 // (update 055) and Never Worked (update 084, named Never assigned until
-// update 090; its address is unchanged), and Integrations Meta Lead Ads and
-// Google Sheets (update 056).
+// update 090; its address is unchanged) and Protected leads (update 095),
+// and Integrations Meta Lead Ads and Google Sheets (update 056).
 export const adminNavigation = [
   { label: "", links: [["/", "Overview", LayoutDashboard]] },
   {
@@ -54,6 +56,8 @@ export const adminNavigation = [
           ["/leads", "All leads", ListOrdered],
           ["/leads/pipeline", "Lead pipeline", TrendingUp],
           ["/leads/never-assigned", "Never Worked", UserX],
+          ["/leads/protected", "Protected leads", ShieldCheck],
+          ["/leads/auto-shuffle", "Auto Shuffle", Shuffle],
         ],
       ],
       ["/tasks", "Task assign", FileSpreadsheet],

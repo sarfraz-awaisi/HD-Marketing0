@@ -523,6 +523,90 @@ add(
   "Viewed a lead's phone number",
   (c) => `Viewed the phone number of ${leadRef(c)}.`,
 );
+// Update 095: the protected Lead pipeline and Do Not Contact.
+const protectionCategories = {
+  interested: "Interested",
+  follow_up: "Follow-up required",
+  deal_discussion: "Deal discussion",
+  site_visit: "Site visit scheduled",
+};
+const protectionEnds = {
+  released: "an administrator released it",
+  withdrawn: "the agent took it out",
+  owner_changed: "the lead left the agent",
+  lead_deleted: "the lead was deleted",
+  won: "the lead was won",
+  lost: "the lead was lost",
+  do_not_contact: "the customer asked not to be contacted",
+};
+const categoryText = (c) =>
+  protectionCategories[c.m.category]
+    ? ` (${protectionCategories[c.m.category]})`
+    : "";
+add(
+  "lead.protected",
+  "leads",
+  "leads",
+  "create",
+  "Added a lead to My Lead Pipeline",
+  (c) =>
+    `Added ${leadRef(c)} to ${agentText(c)}'s protected Lead pipeline${categoryText(c)}.`,
+);
+add(
+  "lead.protection_updated",
+  "leads",
+  "leads",
+  "update",
+  "Updated a protected lead",
+  (c) =>
+    `Updated the protection of ${leadRef(c)} after a newer call${categoryText(c)}.`,
+);
+add(
+  "lead.protection_reviewed",
+  "leads",
+  "leads",
+  "update",
+  "Reviewed a protected lead",
+  (c) =>
+    `${c.m.review === "extend" ? "Extended" : "Kept"} the protection of ${leadRef(c)}${c.m.review_after ? `, next review ${dayText(String(c.m.review_after).slice(0, 10)) || String(c.m.review_after).slice(0, 10)}` : ""}.`,
+);
+add(
+  "lead.protection_released",
+  "leads",
+  "leads",
+  "update",
+  "Released a protected lead",
+  (c) =>
+    c.m.reason === "withdrawn"
+      ? `Took ${leadRef(c)} out of the protected Lead pipeline.`
+      : `Released the protection of ${leadRef(c)}.`,
+);
+add(
+  "lead.protection_ended",
+  "leads",
+  "leads",
+  "update",
+  "A lead's protection ended",
+  (c) =>
+    `The protection of ${leadRef(c)} ended${protectionEnds[c.m.reason] ? ` because ${protectionEnds[c.m.reason]}` : ""}.`,
+);
+add(
+  "lead.contact_blocked",
+  "leads",
+  "leads",
+  "update",
+  "Recorded Do Not Contact",
+  (c) =>
+    `Recorded that the customer of ${leadRef(c)} asked not to be contacted.`,
+);
+add(
+  "lead.contact_unblocked",
+  "leads",
+  "leads",
+  "update",
+  "Cleared Do Not Contact",
+  (c) => `Cleared Do Not Contact for ${leadRef(c)}.`,
+);
 // Lead export file by file: the filters and counts, never a customer's
 // details. Since update 074 one file's assigned leads in the Lead pipeline's
 // columns, each number also recorded as viewed (lead.phone_revealed);
