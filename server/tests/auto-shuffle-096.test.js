@@ -85,7 +85,8 @@ beforeEach(async () => {
     "update crm_settings set work_days='{1,2,3,4,5,6,7}';delete from attendance_holidays;" +
       "update crm_private.shuffle_settings set mode='off',never_worked_days=3,interested_days=5,missed_followup_days=6," +
       "low_priority_days=2,low_priority_outcomes=array['Busy','Number off','No answer'],max_rotations=2,cooldown_hours=48," +
-      "allow_previous_agents=false,daily_cap=20,workload_cap=300,receivers='[]' where id",
+      "allow_previous_agents=false,daily_cap=20,workload_cap=300,receivers='[]'," +
+      "contact_gap_hours=48,max_agents_contacted=3,uncalled_cap=150,agent_daily_shuffle_cap=10,total_daily_shuffle_cap=30 where id",
   );
 });
 
@@ -211,14 +212,14 @@ describe("Shadow Mode preview (096)", () => {
     await age(retry, 5);
     const p = await preview();
     const moves = byId(p.would_move);
-    expect(moves[postponed]).toMatchObject({ rule: "missed_followup", working_days: 9 });
+    expect(moves[postponed]).toMatchObject({ rule: "missed_followup", working_days: 8 }); // completed days (097)
     expect(moves[callback]).toBeUndefined();
     expect(byId(p.excluded)[callback]).toBeUndefined();
     expect(p.totals.commitments).toBe(1);
     expect(moves[retry].rule).toBe("low_priority");
   }, 60000);
 
-  it("counts working days as 095 does, with holidays and approved leave", async () => {
+  it("counts completed working days, with holidays and approved leave", async () => {
     const id = await lead("Calendar");
     await age(id, 12);
     await t.pg.exec(
@@ -231,7 +232,8 @@ describe("Shadow Mode preview (096)", () => {
     const p = await preview();
     const row = [...p.would_move, ...p.excluded].find((x) => x.lead_id === id);
     const { n } = await t.one(
-      "select working_days_between(assigned_at,now(),assigned_agent) n from leads where id=$1",
+      // 097: completed days only, so up to the end of yesterday.
+      "select working_days_between(assigned_at,(date_trunc('day',now() at time zone 'Asia/Karachi') at time zone 'Asia/Karachi')-interval '1 second',assigned_agent) n from leads where id=$1",
       [id],
     );
     expect(n).toBeLessThan(12);
@@ -253,15 +255,15 @@ describe("Shadow Mode preview (096)", () => {
     } finally {
       await t.pg.exec("set session_replication_role=origin");
     }
-    await t.pg.exec("update crm_private.shuffle_settings set workload_cap=100000 where id");
+    await t.pg.exec("update crm_private.shuffle_settings set workload_cap=100000,uncalled_cap=100000 where id");
     const before = await owners();
     const started = Date.now();
     const p = await preview();
     const ms = Date.now() - started;
     expect(p.totals.scanned).toBe(1500);
     expect(p.totals.would_move + p.totals.excluded).toBeLessThanOrEqual(1500);
-    expect(p.totals.would_move).toBe(40); // 20 a day for each of the two agents
-    expect(p.would_move).toHaveLength(40);
+    expect(p.totals.would_move).toBe(20); // 10 shuffled a day for each of the two agents (097)
+    expect(p.would_move).toHaveLength(20);
     expect(p.excluded).toHaveLength(50);
     expect(await owners()).toEqual(before);
     expect(ms).toBeLessThan(30000);
@@ -276,11 +278,13 @@ describe("Shadow Mode preview (096)", () => {
     const c = await lead("C");
     await age(c, 10);
     let p = await preview();
-    expect(byId(p.excluded)[a].reason).toBe("no_eligible_receiver");
+    // 097: no safe receiver goes to administrators' review.
+    expect(p.for_review.find((x) => x.lead_id === a)).toMatchObject({ reason: "no_safe_receiver", detail: ["earlier_agents"] });
     await t.pg.exec("update crm_private.shuffle_settings set daily_cap=1 where id");
     p = await preview();
     expect(p.totals.would_move).toBe(1);
-    expect(p.exclusion_counts.no_eligible_receiver).toBe(2); // A (only earlier agent left) + one over the cap
+    expect(p.exclusion_counts).toEqual({ daily_limit: 1 }); // one over the cap waits (097)
+    expect(p.totals.review).toEqual({ no_safe_receiver: 1 }); // A: only an earlier agent left
     await t.pg.exec("update crm_private.shuffle_settings set daily_cap=20,max_rotations=0 where id");
     p = await preview();
     expect(p.exclusion_counts).toEqual({ max_rotations: 3 });

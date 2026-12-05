@@ -14,7 +14,8 @@ import {
 // Update 096: Smart Auto Shuffle, Shadow Mode only. Administrators set the
 // rules and run a dry run that lists which leads WOULD move, to whom and
 // why, and which are left out. Nothing here moves a lead: there is no live
-// mode, and existing Auto Assignment is separate and unchanged.
+// mode, and existing Auto Assignment is separate and unchanged. Update 097:
+// fairer rules, contact limits and a list of leads for administrators' review.
 export const ruleLabels = {
   never_worked: "Never worked",
   interested: "Interested, no contact",
@@ -27,7 +28,26 @@ export const reasonLabels = {
   cooldown: "Moved recently (cooldown)",
   max_rotations: "Rotation limit reached",
   no_eligible_receiver: "No eligible receiving agent",
+  agent_inactive: "Current agent no longer active",
+  recent_contact: "Customer spoken to recently",
+  daily_limit: "Daily limit reached (waits for a later day)",
 };
+export const reviewLabels = {
+  followup_missing: "Follow-up required, no follow-up booked ahead",
+  visit_missing: "Site visit scheduled, no visit booked or completed",
+  deal_missing: "Deal discussion, no open deal",
+  deal_stale: "Open deal, no recent contact",
+  high_exposure: "High contact exposure",
+  no_safe_receiver: "No safe receiving agent",
+};
+const blockLabels = { earlier_agents: "earlier agents", leave: "leave", capacity: "capacity" };
+const reviewText = (r) =>
+  (reviewLabels[r.reason] || r.reason) +
+  (Array.isArray(r.detail) && r.detail.length
+    ? ` (${r.detail.map((d) => blockLabels[d] || d).join(", ")})`
+    : typeof r.detail === "number"
+      ? ` (${r.detail} agents have called)`
+      : "");
 const dayFields = [
   ["never_worked_days", "Never worked: working days with no saved outcome"],
   ["interested_days", "Interested: working days without meaningful contact"],
@@ -37,8 +57,13 @@ const dayFields = [
 const limitFields = [
   ["max_rotations", "Most automatic moves per lead", 0, 5],
   ["cooldown_hours", "Cooldown after a move (hours)", 0, 720],
-  ["daily_cap", "Most leads one agent receives per day", 1, 500],
+  ["daily_cap", "Most leads one agent receives per day (all sources)", 1, 500],
   ["workload_cap", "Most open leads per receiving agent", 1, 100000],
+  ["uncalled_cap", "Most uncalled leads per receiving agent", 1, 100000],
+  ["agent_daily_shuffle_cap", "Most shuffled leads one agent receives per day", 1, 500],
+  ["total_daily_shuffle_cap", "Most shuffled leads per day, all agents", 1, 5000],
+  ["contact_gap_hours", "Leave out customers anyone spoke to within (hours)", 0, 720],
+  ["max_agents_contacted", "Most agents who may call one customer", 1, 20],
 ];
 const lowOutcomes = ["Busy", "Number off", "No answer"];
 const editable = [
@@ -137,7 +162,7 @@ function SettingsForm({ data }) {
         min={min}
         max={max}
         required
-        value={form[key]}
+        value={form[key] ?? ""}
         onChange={(e) => set(key, Number(e.target.value))}
         disabled={busy}
       />
@@ -230,10 +255,11 @@ const count = (map, labels) =>
 
 const pageSize = 50;
 function Preview() {
-  const [pages, setPages] = useState({ move: 1, excluded: 1 });
+  const [pages, setPages] = useState({ move: 1, excluded: 1, review: 1 });
   const params = new URLSearchParams({
     move_page: pages.move,
     excluded_page: pages.excluded,
+    review_page: pages.review,
     page_size: pageSize,
   });
   const query = useQuery({
@@ -253,7 +279,9 @@ function Preview() {
   const rule = {
     key: "rule",
     label: "Rule",
-    render: (r) => `${ruleLabels[r.rule] || r.rule} (${r.working_days} working days)`,
+    render: (r) =>
+      `${ruleLabels[r.rule] || r.rule} (${r.working_days} working days)` +
+      (r.detail === "attempted" ? " · tried, no answer" : ""),
   };
   const from = { key: "from", label: "Current agent", render: (r) => r.from?.name };
   return (
@@ -279,6 +307,14 @@ function Preview() {
           <span>Kept: customer commitment ahead</span>
           <b>{p.totals.commitments}</b>
         </div>
+        <div className="pipeline-stat">
+          <span>Kept: active deal</span>
+          <b>{p.totals.active_deals ?? 0}</b>
+        </div>
+        <div className="pipeline-stat">
+          <span>For administrators' review</span>
+          <b>{p.totals.for_review ?? 0}</b>
+        </div>
       </div>
       <h3>By rule</h3>
       <div className="pipeline-stats" role="group" aria-label="By rule">
@@ -292,7 +328,7 @@ function Preview() {
         <p className="field-hint">
           Not shuffled, for review instead:{" "}
           {Object.entries(p.totals.review)
-            .map(([o, n]) => `${o} ${n}`)
+            .map(([o, n]) => `${reviewLabels[o] || o} ${n}`)
             .join(", ")}
           .
         </p>
@@ -304,8 +340,10 @@ function Preview() {
           { key: "percent", label: "Share", render: (r) => `${r.percent}` },
           { key: "projected", label: "Would receive" },
           { key: "open_leads", label: "Open leads" },
+          { key: "uncalled", label: "Not called yet" },
           { key: "today_received", label: "Received today" },
-          { key: "on_leave", label: "On leave", render: (r) => (r.on_leave ? "Yes" : "No") },
+          { key: "shuffled_today", label: "Shuffled today" },
+          { key: "on_leave", label: "On leave (today or next work day)", render: (r) => (r.on_leave ? "Yes" : "No") },
         ]}
         rows={p.distribution.map((d) => ({ ...d, id: d.agent_id }))}
         empty="No active agents."
@@ -343,6 +381,23 @@ function Preview() {
         count={p.totals.excluded}
         limit={pageSize}
         onPage={(excluded) => setPages((x) => ({ ...x, excluded }))}
+      />
+      <h3>For administrators' review (never moved automatically)</h3>
+      <Table
+        columns={[
+          lead,
+          from,
+          { key: "reason", label: "Reason", render: reviewText },
+          { key: "working_days", label: "Working days since last activity" },
+        ]}
+        rows={withId(p.for_review || [])}
+        empty="No lead needs review."
+      />
+      <Pagination
+        page={pages.review}
+        count={p.totals.for_review ?? 0}
+        limit={pageSize}
+        onPage={(review) => setPages((x) => ({ ...x, review }))}
       />
     </section>
   );
