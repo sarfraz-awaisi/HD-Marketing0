@@ -35,6 +35,11 @@ const settings = (extra = {}) => ({
   allow_previous_agents: false,
   daily_cap: 20,
   workload_cap: 300,
+  contact_gap_hours: 48,
+  max_agents_contacted: 3,
+  uncalled_cap: 150,
+  agent_daily_shuffle_cap: 10,
+  total_daily_shuffle_cap: 30,
   receivers: [],
   agents: [ali, sara],
   ...extra,
@@ -131,7 +136,7 @@ describe("Auto Shuffle (096)", () => {
     ).toHaveTextContent("1");
     // Lists are paged on the server.
     expect(mocks.api.mock.calls.map(([p]) => p)).toContain(
-      "/auto-shuffle/preview?move_page=1&excluded_page=1&page_size=50",
+      "/auto-shuffle/preview?move_page=1&excluded_page=1&review_page=1&page_size=50",
     );
     // Opening the page never posts anything.
     expect(mocks.api.mock.calls.filter(([, o]) => o?.method && o.method !== "GET")).toEqual([]);

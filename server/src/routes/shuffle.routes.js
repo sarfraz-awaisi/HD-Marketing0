@@ -8,7 +8,8 @@ import { uuid } from "../utils/validators.js";
 
 // Update 096: Smart Auto Shuffle settings and its Shadow Mode preview, for
 // administrators. Nothing here moves a lead: the preview only reports which
-// leads would move, to whom and why. There is no live mode.
+// leads would move, to whom and why. There is no live mode. Update 097:
+// contact gap, most agents per customer, receiving capacity and the review list.
 const days = z.number().int().min(1).max(30);
 export const shuffleSettings = z
   .object({
@@ -26,6 +27,11 @@ export const shuffleSettings = z
     allow_previous_agents: z.boolean(),
     daily_cap: z.number().int().min(1).max(500),
     workload_cap: z.number().int().min(1).max(100000),
+    contact_gap_hours: z.number().int().min(0).max(720),
+    max_agents_contacted: z.number().int().min(1).max(20),
+    uncalled_cap: z.number().int().min(1).max(100000),
+    agent_daily_shuffle_cap: z.number().int().min(1).max(500),
+    total_daily_shuffle_cap: z.number().int().min(1).max(5000),
     receivers: z
       .array(
         z.object({ agent_id: uuid, percent: z.number().int().min(1).max(100) }).strict(),
@@ -35,9 +41,10 @@ export const shuffleSettings = z
   .partial()
   .strict();
 const update = "096 after 095";
+const rules = "097 after 096";
 const page = z.coerce.number().int().min(1).max(100000).default(1);
 const previewQuery = z
-  .object({ move_page: page, excluded_page: page, page_size: z.coerce.number().int().min(1).max(200).default(50) })
+  .object({ move_page: page, excluded_page: page, review_page: page, page_size: z.coerce.number().int().min(1).max(200).default(50) })
   .strict();
 const custodyBody = z
   .object({
@@ -50,7 +57,7 @@ const custodyBody = z
 export function shuffleRouter(db) {
   const router = Router();
   router.get("/auto-shuffle/settings", adminOnly, async (req, res) =>
-    res.json(await salesRpc(db, "shuffle_settings_get", { p_actor: req.user.id }, update)),
+    res.json(await salesRpc(db, "shuffle_settings_get", { p_actor: req.user.id }, rules)),
   );
   router.put("/auto-shuffle/settings", adminOnly, sensitiveLimit, async (req, res) => {
     const settings = shuffleSettings.parse(req.body);
@@ -59,7 +66,7 @@ export function shuffleRouter(db) {
         db,
         "shuffle_settings_save",
         { p_actor: req.user.id, p_settings: settings, p_request: req.id },
-        update,
+        rules,
       ),
     );
   });
@@ -74,8 +81,9 @@ export function shuffleRouter(db) {
           p_move_page: q.move_page,
           p_excluded_page: q.excluded_page,
           p_page_size: q.page_size,
+          p_review_page: q.review_page,
         },
-        update,
+        rules,
       ),
     );
   });
