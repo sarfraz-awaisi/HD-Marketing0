@@ -106,19 +106,20 @@ describe("Auto Shuffle settings (096)", () => {
     ).rejects.toThrow(/Live transfers are not available/);
   });
 
-  it("checks receiving percentages and records every change", async () => {
+  it("checks receiving agents and records every change", async () => {
+    // Update 099: no percentages; one sent is refused with a clear message.
     const bad = await api("put", "/auto-shuffle/settings")
-      .send({ receivers: [{ agent_id: ali, percent: 60 }, { agent_id: sara, percent: 30 }] })
+      .send({ receivers: [{ agent_id: ali, percent: 60 }, { agent_id: sara, percent: 40 }] })
       .expect(400);
-    expect(bad.body.error).toMatch(/add up to 100/);
-    await api("put", "/auto-shuffle/settings").send({ receivers: [{ agent_id: admin, percent: 100 }] }).expect(400);
+    expect(bad.body.error).toMatch(/no longer uses percentages/);
+    await api("put", "/auto-shuffle/settings").send({ receivers: [{ agent_id: admin }] }).expect(400);
     const ok = (
       await api("put", "/auto-shuffle/settings")
-        .send({ mode: "shadow", daily_cap: 5, receivers: [{ agent_id: sara, percent: 100 }] })
+        .send({ mode: "shadow", daily_cap: 5, receivers: [{ agent_id: sara }] })
         .expect(200)
     ).body;
-    expect(ok).toMatchObject({ mode: "shadow", daily_cap: 5, receivers: [{ agent_id: sara, percent: 100 }] });
-    const log = await t.one("select metadata from audit_log where action='auto_shuffle.settings_saved'");
+    expect(ok).toMatchObject({ mode: "shadow", daily_cap: 5, receivers: [{ agent_id: sara }] });
+    const log = await t.one("select metadata from audit_log where action='auto_shuffle.settings_saved' order by id desc limit 1");
     expect(log.metadata.before.mode).toBe("off");
     expect(log.metadata.after.mode).toBe("shadow");
   }, 30000);

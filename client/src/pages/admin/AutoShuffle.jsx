@@ -16,11 +16,14 @@ import {
 // why, and which are left out. Nothing here moves a lead: there is no live
 // mode, and existing Auto Assignment is separate and unchanged. Update 097:
 // fairer rules, contact limits and a list of leads for administrators' review.
+// Update 099: no percentages (receiving agents are ticked; the choice follows
+// workload) and the protected pipeline's working days, state by state.
 export const ruleLabels = {
   never_worked: "Never worked",
   interested: "Interested, no contact",
   missed_followup: "Missed follow-up",
   low_priority: "Busy / Number off / No answer",
+  protected_inactive: "Protected, no customer contact",
 };
 export const reasonLabels = {
   do_not_contact: "Do Not Contact",
@@ -39,9 +42,44 @@ export const reviewLabels = {
   deal_stale: "Open deal, no recent contact",
   high_exposure: "High contact exposure",
   no_safe_receiver: "No safe receiving agent",
+  followup_unverified: "Follow-up ahead the customer did not agree to",
+  commitment_unsupported: "Visit booked without an answered call",
+  commitment_postponed: "Commitment moved 3 or more times",
+  commitment_distant: "Commitment more than 30 days ahead",
 };
-const blockLabels = { earlier_agents: "earlier agents", leave: "leave", capacity: "capacity" };
+const blockLabels = {
+  team_only: "team members only",
+  earlier_agents: "earlier agents",
+  leave: "leave",
+  day_off: "day off",
+  capacity: "capacity",
+};
+export const protectedLabels = {
+  active: "Protected, in time",
+  approaching: "Approaching the limit",
+  blocked: "Kept: commitment or open deal",
+  kept: "Kept by an administrator",
+  review: "For administrators' review",
+  eligible: "Limit reached: would move",
+  waiting: "Limit reached: waiting (limits)",
+  excluded: "Agent no longer active",
+};
+const protectedDetail = (r) =>
+  r.state === "kept"
+    ? `next review ${r.detail}`
+    : r.state === "blocked"
+      ? r.detail === "commitment"
+        ? "customer commitment ahead"
+        : "open deal"
+      : r.state === "review"
+        ? reviewLabels[r.detail] || r.detail
+        : r.state === "waiting"
+          ? reasonLabels[r.detail] || r.detail
+          : r.state === "eligible"
+            ? `to ${r.to?.name}`
+            : "";
 const reviewText = (r) =>
+  (r.protected ? "Protected pipeline: " : "") +
   (reviewLabels[r.reason] || r.reason) +
   (Array.isArray(r.detail) && r.detail.length
     ? ` (${r.detail.map((d) => blockLabels[d] || d).join(", ")})`
@@ -53,6 +91,12 @@ const dayFields = [
   ["interested_days", "Interested: working days without meaningful contact"],
   ["missed_followup_days", "Missed follow-up: working days after the due date"],
   ["low_priority_days", "Busy / Number off / No answer: working days"],
+];
+const protectedField = [
+  "protected_inactive_days",
+  "Protected pipeline: working days without customer contact (then review or a move)",
+  15,
+  60,
 ];
 const limitFields = [
   ["max_rotations", "Most automatic moves per lead", 0, 5],
@@ -70,6 +114,7 @@ const editable = [
   "mode",
   ...dayFields.map(([k]) => k),
   ...limitFields.map(([k]) => k),
+  protectedField[0],
   "low_priority_outcomes",
   "allow_previous_agents",
   "receivers",
@@ -88,8 +133,11 @@ export default function AutoShuffle() {
           <h1>Auto Shuffle</h1>
           <p>
             Shadow Mode only: a dry run shows which leads would move to another
-            agent, and why. No lead is moved. Protected and Do Not Contact
-            leads are never moved, and Auto Assignment is not affected.
+            agent, and why. No lead is moved. Do Not Contact leads are never
+            moved. A protected pipeline lead stays with its agent until it
+            goes the protected working days without customer contact; then it
+            is listed for review, or planned like any other lead when nothing
+            holds it. Auto Assignment and its percentages are not affected.
           </p>
         </div>
       </div>
@@ -122,25 +170,21 @@ function SettingsForm({ data }) {
   useEffect(() => setForm(data), [data]);
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   const receivers = form.receivers || [];
-  const percentOf = (id) =>
-    receivers.find((r) => r.agent_id === id)?.percent ?? "";
-  const setPercent = (id, value) =>
+  const receives = (id) => receivers.some((r) => r.agent_id === id);
+  const setReceives = (id, on) =>
     set(
       "receivers",
-      value === ""
-        ? receivers.filter((r) => r.agent_id !== id)
-        : [
-            ...receivers.filter((r) => r.agent_id !== id),
-            { agent_id: id, percent: Number(value) },
-          ],
+      on
+        ? [...receivers.filter((r) => r.agent_id !== id), { agent_id: id }]
+        : receivers.filter((r) => r.agent_id !== id),
     );
-  const total = receivers.reduce((n, r) => n + r.percent, 0);
   async function save(e) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
       const body = Object.fromEntries(editable.map((k) => [k, form[k]]));
+      body.receivers = receivers.map((r) => ({ agent_id: r.agent_id }));
       const saved = await api("/auto-shuffle/settings", {
         method: "PUT",
         body,
@@ -203,6 +247,7 @@ function SettingsForm({ data }) {
           </label>
         ))}
       </fieldset>
+      {number(...protectedField)}
       {limitFields.map(([k, label, min, max]) => number(k, label, min, max))}
       <label>
         <input
@@ -215,27 +260,29 @@ function SettingsForm({ data }) {
       </label>
       <fieldset>
         <legend>
-          Receiving agents (percent). Leave all empty to share equally.
+          Receiving agents. None ticked: every active agent can receive.
         </legend>
+        <p className="field-hint">
+          No percentages: each lead goes to the eligible agent with the fewest
+          leads not called yet, then the fewest received today, then the
+          fewest open leads.
+        </p>
         {form.agents.map((a) => (
           <label key={a.id}>
-            {a.name}
             <input
-              type="number"
-              min={1}
-              max={100}
-              aria-label={`${a.name} percent`}
-              value={percentOf(a.id)}
-              onChange={(e) => setPercent(a.id, e.target.value)}
+              type="checkbox"
+              checked={receives(a.id)}
+              onChange={(e) => setReceives(a.id, e.target.checked)}
               disabled={busy}
-            />
+            />{" "}
+            {a.name}
           </label>
         ))}
-        {receivers.length > 0 && (
-          <p className="field-hint" role="status">
-            Total {total}%{total !== 100 && " — must add up to 100"}
-          </p>
-        )}
+        <p className="field-hint" role="status">
+          {receivers.length
+            ? `${receivers.length} receiving agent${receivers.length === 1 ? "" : "s"} chosen`
+            : "Every active agent can receive"}
+        </p>
       </fieldset>
       {error && <ErrorBox error={error} />}
       <Button type="submit" disabled={busy}>
@@ -255,11 +302,12 @@ const count = (map, labels) =>
 
 const pageSize = 50;
 function Preview() {
-  const [pages, setPages] = useState({ move: 1, excluded: 1, review: 1 });
+  const [pages, setPages] = useState({ move: 1, excluded: 1, review: 1, protected: 1 });
   const params = new URLSearchParams({
     move_page: pages.move,
     excluded_page: pages.excluded,
     review_page: pages.review,
+    protected_page: pages.protected,
     page_size: pageSize,
   });
   const query = useQuery({
@@ -337,13 +385,16 @@ function Preview() {
       <Table
         columns={[
           { key: "name", label: "Agent" },
-          { key: "percent", label: "Share", render: (r) => `${r.percent}` },
           { key: "projected", label: "Would receive" },
           { key: "open_leads", label: "Open leads" },
           { key: "uncalled", label: "Not called yet" },
           { key: "today_received", label: "Received today" },
           { key: "shuffled_today", label: "Shuffled today" },
-          { key: "on_leave", label: "On leave (today or next work day)", render: (r) => (r.on_leave ? "Yes" : "No") },
+          {
+            key: "on_leave",
+            label: "Away (today or next work day)",
+            render: (r) => (r.on_leave ? "Leave" : r.day_off ? "Day off" : "No"),
+          },
         ]}
         rows={p.distribution.map((d) => ({ ...d, id: d.agent_id }))}
         empty="No active agents."
@@ -355,6 +406,14 @@ function Preview() {
           rule,
           from,
           { key: "to", label: "Would go to", render: (r) => r.to?.name },
+          {
+            key: "basis",
+            label: "Why this agent",
+            render: (r) =>
+              r.basis
+                ? `${r.basis.uncalled} not called · ${r.basis.received_today} today · ${r.basis.open_leads} open`
+                : "",
+          },
         ]}
         rows={withId(p.would_move)}
         empty="No lead would move."
@@ -399,6 +458,39 @@ function Preview() {
         limit={pageSize}
         onPage={(review) => setPages((x) => ({ ...x, review }))}
       />
+      {p.protected && (
+        <>
+          <h3>
+            Protected pipeline: {p.protected.after_days} working days without
+            customer contact
+          </h3>
+          <p className="field-hint">
+            Counted from the latest answered call (by the agent or an
+            administrator) or completed visit; notes and unanswered calls do not
+            count. Approaching from {p.protected.approaching_from} working days.
+          </p>
+          <div className="pipeline-stats" role="group" aria-label="Protected pipeline">
+            {count(p.protected.states, protectedLabels)}
+          </div>
+          <Table
+            columns={[
+              lead,
+              from,
+              { key: "state", label: "State", render: (r) => protectedLabels[r.state] || r.state },
+              { key: "working_days", label: "Working days without contact" },
+              { key: "detail", label: "Detail", render: protectedDetail },
+            ]}
+            rows={withId(p.protected_leads || [])}
+            empty="No protected lead is near its limit."
+          />
+          <Pagination
+            page={pages.protected}
+            count={p.protected.listed}
+            limit={pageSize}
+            onPage={(protectedPage) => setPages((x) => ({ ...x, protected: protectedPage }))}
+          />
+        </>
+      )}
     </section>
   );
 }

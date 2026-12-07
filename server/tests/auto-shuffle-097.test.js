@@ -287,7 +287,7 @@ describe("Auto Shuffle rules (097)", () => {
     expect(rows(await preview())[id]).toMatchObject({ rule: "interested", working_days: 9 });
   }, 60000);
 
-  it("plans within the pilot caps: percentages decide the order, never the overload", async () => {
+  it("plans within the pilot caps, never the overload (update 099: no percentages)", async () => {
     const ids = [];
     for (const n of [1, 2, 3, 4, 5]) {
       ids.push(await lead("Never worked " + n));
@@ -295,18 +295,22 @@ describe("Auto Shuffle rules (097)", () => {
     }
     await t.pg.exec(
       "update crm_private.shuffle_settings set agent_daily_shuffle_cap=2,total_daily_shuffle_cap=3," +
-        `receivers='[{"agent_id":"${sara}","percent":90},{"agent_id":"${omar}","percent":10}]' where id`,
+        `receivers='[{"agent_id":"${sara}"},{"agent_id":"${omar}"}]' where id`,
     );
     let p = await preview();
     const to = (q) => q.would_move.map((x) => x.to.id).sort();
-    expect(to(p)).toEqual([omar, sara, sara].sort()); // Sara capped at 2 despite 90%
-    expect(p.exclusion_counts).toEqual({ daily_limit: 2 }); // all agents: 3 a day
+    const per = (q, id) => q.would_move.filter((x) => x.to.id === id).length;
+    expect(p.would_move).toHaveLength(3); // all agents: 3 a day
+    expect([per(p, sara), per(p, omar)].sort()).toEqual([1, 2]); // 2 each at most
+    expect(p.exclusion_counts).toEqual({ daily_limit: 2 });
     // Leads already shuffled today count against both caps.
     const earlier = await lead("Shuffled earlier today", sara);
     await t.pg.query("insert into assignments(lead_id,agent_id,reason) values($1,$2,'auto_shuffle')", [earlier, sara]);
     p = await preview();
     expect(p.totals.shuffled_today).toBe(1);
-    expect(to(p)).toEqual([omar, sara].sort());
+    expect(p.would_move).toHaveLength(2); // 3 a day, 1 already shuffled
+    expect(to(p)[0]).toBeDefined();
+    expect(per(p, omar)).toBeGreaterThanOrEqual(1); // Sara has 1 uncalled already, Omar none
     // Equal shares and nothing shuffled today: the tie goes to fewer uncalled leads.
     await t.pg.query("delete from assignments where lead_id=$1 and reason='auto_shuffle'", [earlier]);
     await t.pg.exec("update crm_private.shuffle_settings set agent_daily_shuffle_cap=10,total_daily_shuffle_cap=30,receivers='[]' where id");

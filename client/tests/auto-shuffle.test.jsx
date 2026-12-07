@@ -40,6 +40,7 @@ const settings = (extra = {}) => ({
   uncalled_cap: 150,
   agent_daily_shuffle_cap: 10,
   total_daily_shuffle_cap: 30,
+  protected_inactive_days: 15,
   receivers: [],
   agents: [ali, sara],
   ...extra,
@@ -51,16 +52,33 @@ const preview = {
   rule_counts: { never_worked: 2, interested: 1 },
   exclusion_counts: { protected: 1, do_not_contact: 1 },
   would_move: [
-    { lead_id: "l1", lead_no: 11, name: "Customer One", rule: "never_worked", working_days: 4, from: ali, to: sara },
+    {
+      lead_id: "l1", lead_no: 11, name: "Customer One", rule: "never_worked", working_days: 4, from: ali, to: sara,
+      basis: { uncalled: 3, received_today: 2, open_leads: 40 },
+    },
+    { lead_id: "l4", lead_no: 14, name: "Customer Four", rule: "protected_inactive", working_days: 15, from: ali, to: sara },
   ],
   excluded: [
     { lead_id: "l2", lead_no: 12, name: "Customer Two", rule: "interested", reason: "protected", working_days: 9, from: ali },
     { lead_id: "l3", lead_no: 13, name: "Customer Three", rule: "never_worked", reason: "do_not_contact", working_days: 5, from: ali },
   ],
-  truncated: false,
+  for_review: [
+    { lead_id: "l5", lead_no: 15, name: "Customer Five", reason: "no_safe_receiver", detail: ["team_only", "day_off"], working_days: 16, protected: true, from: ali },
+  ],
   distribution: [
-    { agent_id: ali.id, name: ali.name, percent: 1, projected: 0, open_leads: 40, today_received: 0, on_leave: false },
-    { agent_id: sara.id, name: sara.name, percent: 1, projected: 1, open_leads: 10, today_received: 0, on_leave: false },
+    { agent_id: ali.id, name: ali.name, projected: 0, open_leads: 40, today_received: 0, on_leave: false, day_off: true },
+    { agent_id: sara.id, name: sara.name, projected: 1, open_leads: 10, today_received: 0, on_leave: false, day_off: false },
+  ],
+  protected: {
+    after_days: 15,
+    approaching_from: 12,
+    total: 4,
+    listed: 2,
+    states: { active: 2, approaching: 1, blocked: 0, kept: 0, review: 0, eligible: 1, waiting: 0, excluded: 0 },
+  },
+  protected_leads: [
+    { lead_id: "l6", lead_no: 16, name: "Customer Six", state: "approaching", working_days: 13, from: ali },
+    { lead_id: "l4", lead_no: 14, name: "Customer Four", state: "eligible", working_days: 15, from: ali, to: sara },
   ],
 };
 let current;
@@ -81,9 +99,8 @@ beforeEach(() => {
   current = settings();
   mocks.api.mockImplementation(async (path, options) => {
     if (path === "/auto-shuffle/settings" && options?.method === "PUT") {
-      const { receivers } = options.body;
-      if (receivers.length && receivers.reduce((n, r) => n + r.percent, 0) !== 100)
-        throw new Error("Choose receiving percentages that add up to 100.");
+      if (options.body.protected_inactive_days < 15)
+        throw new Error("Choose 15 to 60 working days.");
       current = settings(options.body);
       return current;
     }
@@ -131,36 +148,58 @@ describe("Auto Shuffle (096)", () => {
     expect(screen.getByText(/Customer Two/).closest("tr")).toHaveTextContent("Protected lead");
     expect(screen.getByText(/Customer Three/).closest("tr")).toHaveTextContent("Do Not Contact");
     expect(screen.getByText(/Not shuffled, for review instead: Wrong number 1/)).toBeInTheDocument();
+    // Update 099: why each agent was chosen, no share column, the protected pipeline.
+    expect(moving).toHaveTextContent("3 not called · 2 today · 40 open");
+    expect(screen.queryByRole("columnheader", { name: "Share" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Customer Five/).closest("tr")).toHaveTextContent(
+      "Protected pipeline: No safe receiving agent (team members only, day off)",
+    );
+    expect(screen.getByRole("cell", { name: "Day off" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /Protected pipeline: 15 working days without customer contact/ }),
+    ).toBeInTheDocument();
+    const protectedStats = screen.getByRole("group", { name: "Protected pipeline" });
+    expect(within(protectedStats).getByText("Approaching the limit").nextSibling).toHaveTextContent("1");
+    expect(within(protectedStats).getByText("Limit reached: would move").nextSibling).toHaveTextContent("1");
+    const rows = screen.getAllByText(/Customer Four/).map((n) => n.closest("tr"));
+    expect(rows.some((r) => r.textContent.includes("Protected, no customer contact (15 working days)"))).toBe(true);
+    expect(rows.some((r) => r.textContent.includes("Limit reached: would move") && r.textContent.includes("to Sara Agent"))).toBe(true);
     expect(
       within(screen.getByRole("group", { name: "Dry run totals" })).getByText("Kept: customer commitment ahead").nextSibling,
     ).toHaveTextContent("1");
     // Lists are paged on the server.
     expect(mocks.api.mock.calls.map(([p]) => p)).toContain(
-      "/auto-shuffle/preview?move_page=1&excluded_page=1&review_page=1&page_size=50",
+      "/auto-shuffle/preview?move_page=1&excluded_page=1&review_page=1&protected_page=1&page_size=50",
     );
     // Opening the page never posts anything.
     expect(mocks.api.mock.calls.filter(([, o]) => o?.method && o.method !== "GET")).toEqual([]);
   });
 
-  it("saves settings and shows the refusal when percentages do not add up to 100", async () => {
+  it("saves receiving agents without percentages, and the protected days", async () => {
+    // Update 099: an older saved percentage is never sent back.
+    current = settings({ receivers: [{ agent_id: ali.id, percent: 60 }] });
     const user = userEvent.setup();
     open("/leads/auto-shuffle");
-    const aliPercent = await screen.findByLabelText("Ali Agent percent", {}, { timeout: 8000 });
-    await user.type(aliPercent, "60");
-    await user.type(screen.getByLabelText("Sara Agent percent"), "30");
-    expect(screen.getByText(/Total 90% — must add up to 100/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Save settings" }));
-    expect(await screen.findByText(/add up to 100/, { selector: "*:not(.field-hint)" })).toBeInTheDocument();
-    await user.clear(screen.getByLabelText("Sara Agent percent"));
-    await user.type(screen.getByLabelText("Sara Agent percent"), "40");
+    const aliBox = await screen.findByRole("checkbox", { name: "Ali Agent" }, { timeout: 8000 });
+    expect(aliBox).toBeChecked();
+    expect(screen.queryByLabelText(/percent/)).not.toBeInTheDocument();
+    expect(screen.getByText("1 receiving agent chosen")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Sara Agent" }));
+    expect(screen.getByText("2 receiving agents chosen")).toBeInTheDocument();
+    const days = screen.getByLabelText(/Protected pipeline: working days without customer contact/);
+    expect(days).toHaveValue(15);
+    expect(days).toHaveAttribute("min", "15");
+    await user.clear(days);
+    await user.type(days, "20");
     await user.click(screen.getByRole("button", { name: "Save settings" }));
     const put = mocks.api.mock.calls.filter(([, o]) => o?.method === "PUT").at(-1)[1].body;
-    expect(put.receivers).toEqual([
-      { agent_id: ali.id, percent: 60 },
-      { agent_id: sara.id, percent: 40 },
-    ]);
+    expect(put.receivers).toEqual([{ agent_id: ali.id }, { agent_id: sara.id }]);
+    expect(put.protected_inactive_days).toBe(20);
     expect(put).not.toHaveProperty("agents");
     expect(await screen.findByText("Auto Shuffle settings saved.")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Ali Agent" }));
+    await user.click(screen.getByRole("checkbox", { name: "Sara Agent" }));
+    expect(screen.getByText("Every active agent can receive")).toBeInTheDocument();
   });
 });
 
