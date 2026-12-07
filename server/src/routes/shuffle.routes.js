@@ -10,6 +10,8 @@ import { uuid } from "../utils/validators.js";
 // administrators. Nothing here moves a lead: the preview only reports which
 // leads would move, to whom and why. There is no live mode. Update 097:
 // contact gap, most agents per customer, receiving capacity and the review list.
+// Update 099: no receiving percentages (one sent is refused with a clear
+// message) and the protected pipeline's working days.
 const days = z.number().int().min(1).max(30);
 export const shuffleSettings = z
   .object({
@@ -32,19 +34,24 @@ export const shuffleSettings = z
     uncalled_cap: z.number().int().min(1).max(100000),
     agent_daily_shuffle_cap: z.number().int().min(1).max(500),
     total_daily_shuffle_cap: z.number().int().min(1).max(5000),
-    receivers: z
-      .array(
-        z.object({ agent_id: uuid, percent: z.number().int().min(1).max(100) }).strict(),
-      )
-      .max(200),
+    protected_inactive_days: z.number().int().min(15).max(60),
+    receivers: z.array(z.object({ agent_id: uuid }).strict()).max(200),
   })
   .partial()
   .strict();
+const noPercent =
+  "Choose receiving agents only: Auto Shuffle no longer uses percentages (it follows each agent's workload).";
 const update = "096 after 095";
-const rules = "097 after 096";
+const rules = "099 after 098";
 const page = z.coerce.number().int().min(1).max(100000).default(1);
 const previewQuery = z
-  .object({ move_page: page, excluded_page: page, review_page: page, page_size: z.coerce.number().int().min(1).max(200).default(50) })
+  .object({
+    move_page: page,
+    excluded_page: page,
+    review_page: page,
+    protected_page: page,
+    page_size: z.coerce.number().int().min(1).max(200).default(50),
+  })
   .strict();
 const custodyBody = z
   .object({
@@ -60,6 +67,9 @@ export function shuffleRouter(db) {
     res.json(await salesRpc(db, "shuffle_settings_get", { p_actor: req.user.id }, rules)),
   );
   router.put("/auto-shuffle/settings", adminOnly, sensitiveLimit, async (req, res) => {
+    const sent = req.body?.receivers;
+    if (Array.isArray(sent) && sent.some((r) => r && typeof r === "object" && "percent" in r))
+      throw Object.assign(new Error(noPercent), { status: 400 });
     const settings = shuffleSettings.parse(req.body);
     res.json(
       await salesRpc(
@@ -82,6 +92,7 @@ export function shuffleRouter(db) {
           p_excluded_page: q.excluded_page,
           p_page_size: q.page_size,
           p_review_page: q.review_page,
+          p_protected_page: q.protected_page,
         },
         rules,
       ),
