@@ -115,6 +115,7 @@ import {
 } from "../services/leadWorkspace.js";
 import { inventoryRouter } from "./inventory.routes.js";
 import { sheetsAdminRouter } from "./sheets.routes.js";
+import { myTeamRouter, teamContext, teamsAdminRouter } from "./teams.routes.js";
 import { leadInquiries } from "../services/sheetsImport.js";
 const portalNames = { admin: "Admin", agent: "Agent", staff: "Staff" };
 export function unwrap(r) {
@@ -165,6 +166,9 @@ export function crmRouter(db, options = {}) {
   router.use("/dealers", dealersRouter(db));
   router.use("/admin", adminOnly, employeesAdminRouter(db));
   router.use("/integrations/sheets", adminOnly, sheetsAdminRouter(db));
+  // Update 098: sales teams for administrators; My Team for Team Leads.
+  router.use("/teams", adminOnly, teamsAdminRouter(db));
+  router.use("/my-team", myTeamRouter(db));
   router.use(inventoryRouter(db));
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -197,7 +201,7 @@ export function crmRouter(db, options = {}) {
       );
     return unwrap(result);
   };
-  router.get("/me", (req, res) => {
+  router.get("/me", async (req, res) => {
     const { portal } = z
       .object({ portal: z.enum(["agent", "admin", "staff"]).optional() })
       .strict()
@@ -212,6 +216,9 @@ export function crmRouter(db, options = {}) {
       mfa_required: req.mfa.required,
       mfa_enrolled: req.mfa.enrolled,
       mfa_reset_pending: req.mfa.reset_pending,
+      // Update 098: the team the agent leads now, for My Team in the menu;
+      // null for everyone else. The server checks it again on every call.
+      team: await teamContext(db, req.user),
     });
   });
   // Update 047: the signed-in employee's department, job title and shift.
@@ -818,6 +825,11 @@ export function crmRouter(db, options = {}) {
     } catch (error) {
       const refused = countryRefusal(q, "Choose valid lead filters", error);
       if (refused !== error) throw refused;
+      if (q.team && error.message === "Choose valid lead filters")
+        throw Object.assign(
+          new Error("The team filter needs CRM database update 098 after 097."),
+          { status: 503 },
+        );
       if (q.agent_uncalled && error.message === "Choose valid lead filters")
         throw Object.assign(
           new Error("Never Worked needs CRM database update 090 after 089."),

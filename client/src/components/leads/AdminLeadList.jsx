@@ -101,6 +101,7 @@ const keys = [
   "import_id",
   "country",
   "usage",
+  "team",
   "page",
 ];
 const neverKeys = ["q", "category", "agent", "outcomes", "page"];
@@ -136,6 +137,8 @@ const query = (f, neverAssigned = false) =>
         ...(f.import_id ? { import_id: f.import_id } : {}),
         ...(f.country ? { country: f.country } : {}),
         ...(f.usage ? { usage: f.usage } : {}),
+        // Update 098: one team's leads, or the company pool (none).
+        ...(f.team ? { team: f.team } : {}),
       };
 const plural = (n, one, many = one + "s") =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -187,6 +190,7 @@ export default function AdminLeadList({ neverAssigned = false }) {
     [firstCount, setFirstCount] = useState(""),
     [picked, setPicked] = useState(null),
     [autoAssign, setAutoAssign] = useState(false),
+    [teamMove, setTeamMove] = useState(false),
     [error, setError] = useState("");
   const filters = new URLSearchParams(query(f, neverAssigned));
   // Update 087: any number of leads; what is done with them goes to the
@@ -196,6 +200,17 @@ export default function AdminLeadList({ neverAssigned = false }) {
     queryKey: ["users"],
     queryFn: ({ signal }) => api("/users", { signal }),
   });
+  // Update 098: sales teams, for the team filter and Move to team.
+  const teams = useQuery({
+    queryKey: ["teams"],
+    queryFn: ({ signal }) => api("/teams", { signal }),
+    enabled: !neverAssigned,
+  });
+  const teamList = (teams.data?.teams || []).filter((x) => x.active);
+  const teamName = (id) =>
+    id === "none"
+      ? "Company pool (no team)"
+      : (teams.data?.teams || []).find((x) => x.id === id)?.name || "Team";
   const files = useQuery({
     queryKey: ["lead-imports", user.id, user.role, "filter"],
     queryFn: ({ signal }) => api("/lead-imports?limit=100", { signal }),
@@ -227,6 +242,9 @@ export default function AdminLeadList({ neverAssigned = false }) {
     fileOptions.find((x) => x.id === id)?.file_name || "Selected file";
   const chips = [
     ...(f.q ? [[`Search: ${f.q}`, () => set({ q: null })]] : []),
+    ...(f.team
+      ? [[`Team: ${teamName(f.team)}`, () => set({ team: null })]]
+      : []),
     ...(f.agent
       ? [
           [
@@ -496,6 +514,22 @@ export default function AdminLeadList({ neverAssigned = false }) {
               value={f.country}
               onChange={(country) => set({ country })}
             />
+            {(teams.data?.teams || []).length > 0 && (
+              <select
+                aria-label="Filter by team"
+                value={f.team}
+                onChange={(e) => set({ team: e.target.value })}
+              >
+                <option value="">All teams and the company pool</option>
+                <option value="none">Company pool (no team)</option>
+                {teams.data.teams.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                    {x.active ? "" : " (inactive)"}
+                  </option>
+                ))}
+              </select>
+            )}
           </>
         )}
       </div>
@@ -547,6 +581,11 @@ export default function AdminLeadList({ neverAssigned = false }) {
                     onClick={() => setBulk({ mode: "round_robin" })}
                   >
                     Round-robin unassigned
+                  </Button>
+                )}
+                {!neverAssigned && teamList.length > 0 && (
+                  <Button variant="secondary" onClick={() => setTeamMove(true)}>
+                    Move to team
                   </Button>
                 )}
                 <Button
@@ -749,6 +788,21 @@ export default function AdminLeadList({ neverAssigned = false }) {
       {results && (
         <AssignmentResults result={results} onClose={() => setResults(null)} />
       )}
+      {teamMove && (
+        <TeamAllocateDialog
+          ids={selection.ids}
+          teams={teamList}
+          onClose={() => setTeamMove(false)}
+          onDone={(result) => {
+            setTeamMove(false);
+            clearSelection();
+            qc.invalidateQueries({ queryKey: ["teams"] });
+            done(
+              `${result.allocated} moved, ${result.unchanged} already there, ${result.kept} kept`,
+            );
+          }}
+        />
+      )}
       {autoAssign && (
         <AutoAssignSettings
           agents={activeAgents}
@@ -941,6 +995,93 @@ function AssignLeadDialog({
 // Round-robin among all active agents for the selected leads that have no
 // agent, after confirming; the database never takes a lead from an agent
 // (update 057).
+// Update 098: the selected leads into one team, or back to the company
+// pool. Leads keep their agent: a lead whose agent is not in the team stays
+// where it is, as does an incoming social lead waiting for a choice; the
+// numbers come back for each. Nothing else about the lead changes.
+function TeamAllocateDialog({ ids, teams, onClose, onDone }) {
+  const [team, setTeam] = useState(""),
+    [busy, setBusy] = useState(false),
+    [kept, setKept] = useState(null),
+    [error, setError] = useState("");
+  async function confirm() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api("/teams/allocate", {
+        method: "POST",
+        body: { lead_ids: ids, team_id: team === "none" ? null : team },
+      });
+      // A part that stopped after earlier ones lists its leads as failed.
+      const totals = {
+        allocated: result.allocated || 0,
+        unchanged: result.unchanged || 0,
+        kept: (result.kept || 0) + (result.failed || 0),
+      };
+      const reasons = (result.results || []).filter((x) =>
+        ["kept", "failed"].includes(x.result),
+      );
+      if (reasons.length) {
+        setKept({ totals, reasons });
+        setBusy(false);
+      } else onDone(totals);
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+  if (kept)
+    return (
+      <Modal title="Moved to team" onClose={() => onDone(kept.totals)}>
+        <p>
+          {kept.totals.allocated} moved, {kept.totals.unchanged} already there,{" "}
+          {kept.totals.kept} kept where they were:
+        </p>
+        <ul className="team-kept-list">
+          {kept.reasons.slice(0, 50).map((x) => (
+            <li key={x.id}>
+              {x.lead_no ? `HD-${String(x.lead_no).padStart(6, "0")}: ` : ""}
+              {x.reason}
+            </li>
+          ))}
+        </ul>
+        <footer>
+          <Button onClick={() => onDone(kept.totals)}>Done</Button>
+        </footer>
+      </Modal>
+    );
+  return (
+    <Modal title="Move to team" onClose={() => !busy && onClose()}>
+      <ErrorBox error={error} />
+      <p>
+        Move {plural(ids.length, "selected lead")} into a team, or back to the
+        company pool? Leads keep their agent; a lead whose agent is not in the
+        team stays where it is.
+      </p>
+      <label>
+        Team
+        <select value={team} onChange={(e) => setTeam(e.target.value)}>
+          <option value="">Choose a team</option>
+          {teams.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+          <option value="none">Company pool (no team)</option>
+        </select>
+      </label>
+      <footer>
+        <Button variant="secondary" disabled={busy} onClick={onClose}>
+          Cancel
+        </Button>
+        <Button disabled={busy || !team} onClick={confirm}>
+          {busy ? "Moving…" : "Move"}
+        </Button>
+      </footer>
+    </Modal>
+  );
+}
+
 function BulkAssignDialog({ ids, onClose, onDone }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");

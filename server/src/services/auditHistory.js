@@ -1727,6 +1727,104 @@ add(
   (c) =>
     `Withdrew the ${shiftTarget(c)} shift change planned for ${dayText(c.m.effective_from) || "a later date"}.`,
 );
+// Sales teams (update 098). The employee affected is metadata.user_id.
+const teamText = (c, key = "team") =>
+  c.m[key] ? `the team “${c.m[key]}”` : "a team";
+const releasedText = (c) =>
+  number(c.m.released)
+    ? `; ${count(number(c.m.released), "of their leads", "of their leads")} went back to the team's pool`
+    : "";
+add("team.created", "teams", "accounts", "create", "Created a team", (c) =>
+  `Created the team ${c.m.name ? `“${c.m.name}”` : ""}.`.replace(" .", "."),
+);
+add("team.updated", "teams", "accounts", "update", "Changed a team", (c) => {
+  const b = c.m.before || {},
+    a = c.m.after || {};
+  const parts = [];
+  if (b.name && a.name && b.name !== a.name)
+    parts.push(`renamed “${b.name}” to “${a.name}”`);
+  if (typeof a.active === "boolean" && a.active !== b.active)
+    parts.push(`${a.active ? "reactivated" : "deactivated"} “${a.name}”`);
+  const closed = number(c.m.members_closed)
+    ? ` (${count(number(c.m.members_closed), "membership")} closed)`
+    : "";
+  return parts.length
+    ? `${sentence(listText(parts))}${closed}.`
+    : `Changed ${teamText(c, "name")}.`;
+});
+add(
+  "team.lead_changed",
+  "teams",
+  "accounts",
+  "update",
+  "Changed a Team Lead",
+  (c) =>
+    c.m.user_id
+      ? `Made ${who(c, "an agent")} the Team Lead of ${teamText(c)}.`
+      : `Left ${teamText(c)} with no Team Lead.`,
+);
+add(
+  "team.member_added",
+  "team_members",
+  "accounts",
+  "create",
+  "Added a team member",
+  (c) => `Added ${who(c, "an agent")} to ${teamText(c)}.`,
+);
+add(
+  "team.member_moved",
+  "team_members",
+  "accounts",
+  "update",
+  "Moved a team member",
+  (c) =>
+    `Moved ${who(c, "an agent")} from ${teamText(c)} to ${teamText(c, "to_team")}${releasedText(c)}.`,
+);
+add(
+  "team.member_removed",
+  "team_members",
+  "accounts",
+  "delete",
+  "Removed a team member",
+  (c) => `Removed ${who(c, "an agent")} from ${teamText(c)}${releasedText(c)}.`,
+);
+// A Team Lead giving their team's leads to a member (update 098); each
+// lead's own "assign" entry names the member.
+add(
+  "team.lead_assigned",
+  "leads",
+  "leads",
+  "assign",
+  "Team Lead assigned a lead",
+  (c) => `As Team Lead, assigned ${leadRef(c)} to ${agentText(c)}.`,
+);
+add(
+  "team.leads_assigned",
+  "teams",
+  "leads",
+  "assign",
+  "Team Lead assigned leads",
+  (c) =>
+    withCounts(
+      "As Team Lead, assigned team leads to a member",
+      counts(c, [
+        ["assigned", "lead assigned", "leads assigned"],
+        ["skipped", "skipped", "skipped"],
+        ["failed", "not changed", "not changed"],
+      ]),
+    ),
+);
+add(
+  "lead.team_allocated",
+  "leads",
+  "leads",
+  "assign",
+  "Allocated a lead to a team",
+  (c) =>
+    c.m.team_id
+      ? `Allocated ${leadRef(c)} to ${teamText(c)}.`
+      : `Moved ${leadRef(c)} from ${teamText(c, "previous_team")} to the company pool.`,
+);
 add(
   "department.created",
   "departments",
@@ -2405,6 +2503,8 @@ const moduleByEntity = {
   sheet_sources: "integrations",
   sheet_sync_keys: "integrations",
   departments: "accounts",
+  teams: "accounts",
+  team_members: "accounts",
   shift_schedules: "attendance",
   leads: "leads",
   lead_imports: "leads",
