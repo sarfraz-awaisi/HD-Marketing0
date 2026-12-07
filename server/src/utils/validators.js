@@ -375,6 +375,8 @@ export const adminLeadsQuery = z
       .optional(),
     source: z.enum(["manual", "CSV", "Meta", "WhatsApp", "other"]).optional(),
     import_id: uuid.optional(),
+    // Update 098: one team's leads, or none (the company pool).
+    team: z.union([uuid, z.literal("none")]).optional(),
     country: countryFilter,
     // Update 075: Lead usage, exactly 2–5 different agents.
     usage: z.enum(["2", "3", "4", "5"]).transform(Number).optional(),
@@ -802,6 +804,38 @@ export const erasePreviewIds = z
   .min(1)
   .max(2000)
   .refine((ids) => new Set(ids).size === ids.length, "Choose distinct leads");
+// Update 098: sales teams. Team names as department names; a team's leads
+// any number at a time, 500 to each database call.
+const teamName = z.string().trim().min(2).max(60);
+export const teamCreate = z
+  .object({ name: teamName, lead_id: uuid.nullable().optional() })
+  .strict();
+export const teamUpdate = z
+  .object({ name: teamName.optional(), active: z.boolean().optional() })
+  .strict()
+  .refine(
+    (body) => body.name !== undefined || body.active !== undefined,
+    "Choose what to change",
+  );
+export const teamLeadChoice = z.object({ agent_id: uuid.nullable() }).strict();
+export const teamMemberAdd = z.object({ agent_id: uuid }).strict();
+export const teamMove = z
+  .object({
+    to_team_id: uuid.nullable(),
+    apply: z.boolean().default(false),
+    token: z
+      .string()
+      .regex(/^[a-f0-9]{32}$/)
+      .optional(),
+  })
+  .strict();
+export const teamAllocation = z
+  .object({ lead_ids: manyLeadIds, team_id: uuid.nullable() })
+  .strict();
+// Update 098: a Team Lead gives their team's leads to one member of it.
+export const teamAssign = z
+  .object({ lead_ids: leadIds, agent_id: uuid })
+  .strict();
 export const bulkAssignment = z
   .object({
     lead_ids: leadIds,

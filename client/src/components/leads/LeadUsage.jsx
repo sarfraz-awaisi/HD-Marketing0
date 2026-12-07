@@ -68,10 +68,13 @@ export function LeadUsageButton({ lead, onOpen }) {
   );
 }
 
-export function LeadHistoryDialog({ lead, onClose }) {
+// Update 098: a Team Lead reads it through My Team (path), for their team's
+// leads only.
+export function LeadHistoryDialog({ lead, onClose, path }) {
   const q = useQuery({
-    queryKey: ["lead-agent-history", lead.id],
-    queryFn: ({ signal }) => api(`/leads/${lead.id}/agent-history`, { signal }),
+    queryKey: ["lead-agent-history", lead.id, path || "admin"],
+    queryFn: ({ signal }) =>
+      api(path || `/leads/${lead.id}/agent-history`, { signal }),
     retry: false,
   });
   return (

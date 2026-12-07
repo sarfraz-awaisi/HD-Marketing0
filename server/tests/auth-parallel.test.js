@@ -101,7 +101,14 @@ describe("parallel request authentication", () => {
     expect(events.indexOf("mfa_session_state:" + agent)).toBeGreaterThan(
       events.indexOf("getUser:end"),
     );
-    expect(db.rpc).toHaveBeenCalledTimes(1);
+    const calls = db.rpc.mock.calls.map(([name, args]) => [name, args]);
+    expect(calls.filter(([name]) => name === "mfa_session_state")).toHaveLength(
+      1,
+    );
+    // Update 098: /me also asks whether the verified agent leads a team now.
+    expect(calls.filter(([name]) => name !== "mfa_session_state")).toEqual([
+      ["team_context", { p_actor: agent }],
+    ]);
   });
   it("uses only the verified user when a token names someone else", async () => {
     // The token claims to be the admin, but Supabase verifies it as the agent.

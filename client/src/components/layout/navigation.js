@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   ListChecks,
   ListOrdered,
+  Network,
   PhoneCall,
   Plug,
   ScrollText,
@@ -86,6 +87,8 @@ export const adminNavigation = [
       ["/kpis", "Daily KPIs", Target],
       ["/reports", "Reports", BarChart3],
       ["/team", "Employee management", UsersRound],
+      // Update 098: sales teams and their Team Leads.
+      ["/teams", "Team management", Network],
       ["/attendance", "My attendance", CalendarCheck],
       ["/attendance-management", "Attendance management", ClipboardCheck],
       // Task management (/task-management) is hidden from the menu by the
@@ -177,12 +180,25 @@ export const staffNavigation = [
     ],
   },
 ];
-export const navigationFor = (role) =>
+// Update 098: an agent who leads a team now (the server's /me says so, and
+// checks it again on every My Team request) also has My Team under Sales.
+const withMyTeam = (navigation) =>
+  navigation.map((group) =>
+    group.label === "Sales"
+      ? {
+          ...group,
+          links: [...group.links, ["/my-team", "My Team", Network]],
+        }
+      : group,
+  );
+export const navigationFor = (role, team = null) =>
   role === "admin"
     ? adminNavigation
     : role === "staff"
       ? staffNavigation
-      : agentNavigation;
+      : team?.lead
+        ? withMyTeam(agentNavigation)
+        : agentNavigation;
 // Every page a menu offers, child links with their parent's name.
 export function menuPages(navigation) {
   return navigation.flatMap((group) =>

@@ -108,7 +108,7 @@ export default function Layout() {
       setNoticeError(error.message);
     }
   }
-  const navigation = navigationFor(user.role);
+  const navigation = navigationFor(user.role, user.team);
   // Update 047: department, job title and shift, read when the panel opens.
   const details = useQuery({
     queryKey: ["my-profile"],
