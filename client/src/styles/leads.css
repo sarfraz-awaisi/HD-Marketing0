@@ -1225,3 +1225,59 @@ dialog.auto-assign-dialog {
     flex-basis: 100%;
   }
 }
+
+/* Update 100: receiving eligibility (Auto Assign Settings, Auto Shuffle). */
+.receiving-reasons ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+}
+.receiving-reasons li {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.receiving-actions p {
+  margin: 0 0 0.4rem;
+  overflow-wrap: anywhere;
+}
+.receiving-form {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 22rem;
+}
+.receiving-form label {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.85rem;
+}
+.receiving-form span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.auto-assign-limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+.auto-assign-limits label {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.85rem;
+}
+.auto-assign-limits input {
+  width: 7rem;
+}
+.auto-assign-receiving small,
+.auto-assign-capacity small {
+  display: block;
+}
+.auto-assign-receiving-list,
+.auto-shuffle-receiving {
+  margin-top: 1rem;
+}
+.auto-assign-receiving-list summary,
+.auto-shuffle-receiving summary {
+  cursor: pointer;
+  font-weight: 600;
+}

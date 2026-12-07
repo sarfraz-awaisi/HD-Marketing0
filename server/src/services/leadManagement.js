@@ -1,6 +1,10 @@
+import { receivingRefusal } from "../utils/receiving.js";
 export async function leadManagementRpc(db, name, args) {
   const { data, error } = await db.rpc(name, args);
   if (!error) return data;
+  // Update 100: an agent who cannot receive now, named with why.
+  const refused = receivingRefusal(error);
+  if (refused) throw refused;
   const missing = ["PGRST202", "PGRST205", "42883", "42P01", "42703"].includes(
     error.code,
   );

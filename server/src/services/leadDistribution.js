@@ -111,6 +111,7 @@ export async function distributeInParts(call, { ids, agents, apply, token }) {
       token: now,
     });
   const done = [];
+  let refusal = null;
   for (const [i, group] of groups.entries()) {
     let result;
     try {
@@ -118,6 +119,9 @@ export async function distributeInParts(call, { ids, agents, apply, token }) {
     } catch (error) {
       if (!i) throw error;
       result = null;
+      // Update 100: an agent who could not receive more (or Do Not
+      // Contact) is named, with why, on each lead not assigned.
+      if (error.status === 409) refusal = error.message;
     }
     if (result?.applied) {
       done.push(result);
@@ -130,7 +134,9 @@ export async function distributeInParts(call, { ids, agents, apply, token }) {
     }
     const reason = result
       ? "Changed while the leads were being assigned: not assigned. Check it and assign it again."
-      : "The CRM could not finish assigning: not assigned. Check it and assign it again.";
+      : refusal
+        ? `${refusal} Not assigned: check it and assign it again.`
+        : "The CRM could not finish assigning: not assigned. Check it and assign it again.";
     return merge(
       [
         ...done,
@@ -307,4 +313,21 @@ export function addUp(results) {
         total[key] = [...(total[key] || []), ...value];
       else if (!(key in total)) total[key] = value;
   return total;
+}
+
+// Update 100: with the receiving limits on, each chosen agent who would get
+// more leads than they can receive now, and why, so the preview says so
+// before anything moves. Advice only: the database refuses such a move
+// anyway. Null when nothing would move, or before update 100.
+export async function receivingCheck(db, actor, results = []) {
+  const counts = new Map();
+  for (const r of results)
+    if (moves.includes(r.result) && r.agent)
+      counts.set(r.agent, (counts.get(r.agent) || 0) + 1);
+  if (!counts.size) return null;
+  const { data, error } = await db.rpc("receiver_assign_check", {
+    p_actor: actor,
+    p_counts: [...counts].map(([agent_id, count]) => ({ agent_id, count })),
+  });
+  return error ? null : data;
 }

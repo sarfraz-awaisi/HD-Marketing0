@@ -1,6 +1,10 @@
+import { receivingRefusal } from "../../utils/receiving.js";
 export async function metaRpc(db, name, args = {}) {
   const { data, error } = await db.rpc(name, args);
   if (!error) return data;
+  // Update 100: an agent who cannot receive now, named with why.
+  const refused = receivingRefusal(error);
+  if (refused) throw refused;
   // Update 095/096: a Do Not Contact refusal names the lead; never generic.
   if (/^HD-\d+: this customer asked not to be contacted/.test(error.message || ""))
     throw Object.assign(new Error(error.message), { status: 409 });

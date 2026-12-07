@@ -61,6 +61,8 @@ const lead = (n, extra = {}) => ({
   ...extra,
 });
 let rows, posts, previews, staleOnce, listCount, selectionIds, partialOnce;
+// Update 100: the preview's receiving check, when a test sets one.
+let receiving;
 // Update 062: the database's plan for the chosen agents, mocked for the two
 // selected leads (Customer 2 is Ali's).
 const planFor = (agentIds, applied, token = "a".repeat(32)) => {
@@ -198,6 +200,7 @@ beforeEach(() => {
   posts = [];
   previews = [];
   staleOnce = false;
+  receiving = undefined;
   listCount = null;
   selectionIds = null;
   partialOnce = false;
@@ -231,9 +234,12 @@ beforeEach(() => {
       };
     if (path === "/leads/distribute/preview") {
       previews.push(options.body.agent_ids);
-      return options.body.quotas
-        ? quotaPlan(options.body, false)
-        : planFor(options.body.agent_ids, false);
+      return {
+        ...(options.body.quotas
+          ? quotaPlan(options.body, false)
+          : planFor(options.body.agent_ids, false)),
+        ...(receiving && { receiving }),
+      };
     }
     if (options.method === "POST") {
       posts.push([path, options.body]);
@@ -691,6 +697,62 @@ describe("administrators' All leads", () => {
         p.startsWith("/leads/all/selection?assignment=assigned"),
       ),
     ).toBe(true);
+  });
+
+  it("with the receiving limits on, the plan names a chosen agent who cannot take their share, and why, and Assign stays off (update 100)", async () => {
+    const user = userEvent.setup();
+    receiving = {
+      protection: true,
+      caps: { uncalled_cap: 150, open_cap: 300, daily_cap: 50 },
+      refused: [
+        {
+          agent_id: sara.id,
+          name: "Sara Agent",
+          count: 2,
+          room: 0,
+          reasons: ["leave", "uncalled_cap"],
+          uncalled: 162,
+        },
+      ],
+    };
+    const dialog = await assignToAgents(user, "assignment=assigned");
+    await user.click(
+      within(
+        within(dialog).getByRole("group", { name: "Active agents" }),
+      ).getByRole("radio", { name: /Sara Agent/ }),
+    );
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "The receiving limits are on, and these agents cannot take their share now:",
+    );
+    expect(alert).toHaveTextContent(
+      "Sara Agent cannot receive leads now: on approved leave; 162 leads not called yet (limit 150).",
+    );
+    expect(alert).toHaveTextContent("Choose other agents or fewer leads.");
+    expect(
+      within(dialog).getByRole("button", { name: "Assign" }),
+    ).toBeDisabled();
+    // Room for fewer than the plan gives: how many, not why.
+    receiving = {
+      ...receiving,
+      refused: [
+        { agent_id: ali.id, name: "Ali Agent", count: 2, room: 1, reasons: [] },
+      ],
+    };
+    await user.click(
+      within(
+        within(dialog).getByRole("group", { name: "Active agents" }),
+      ).getByRole("radio", { name: /Ali Agent/ }),
+    );
+    expect(
+      await within(dialog).findByText(
+        "Ali Agent can take 1 more lead now, not 2.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Assign" }),
+    ).toBeDisabled();
+    expect(posts).toEqual([]);
   });
 
   it("shares the selected leads among chosen agents in turn, and shows the new plan when something changed first (update 062)", async () => {

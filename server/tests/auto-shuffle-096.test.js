@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.js";
 import { trustedMfaFixture } from "./trusted-mfa-fixture.js";
-import { resetPeople, startCrmDatabase } from "./crm-fixture.js";
+import { activateReceivers, resetPeople, startCrmDatabase } from "./crm-fixture.js";
 import { salesRpc } from "../src/routes/sales.routes.js";
 import { metaRpc } from "../src/services/meta/rpc.js";
 // Update 096: Auto Shuffle settings and the Shadow Mode preview. The preview
@@ -88,6 +88,7 @@ beforeEach(async () => {
       "allow_previous_agents=false,daily_cap=20,workload_cap=300,receivers='[]'," +
       "contact_gap_hours=48,max_agents_contacted=3,uncalled_cap=150,agent_daily_shuffle_cap=10,total_daily_shuffle_cap=30 where id",
   );
+  await activateReceivers(t.pg, admin);
 });
 
 describe("Auto Shuffle settings (096)", () => {

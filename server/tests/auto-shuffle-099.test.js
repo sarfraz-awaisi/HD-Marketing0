@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.js";
 import { trustedMfaFixture } from "./trusted-mfa-fixture.js";
-import { resetPeople, startCrmDatabase } from "./crm-fixture.js";
+import { activateReceivers, resetPeople, startCrmDatabase } from "./crm-fixture.js";
 // Update 099: Auto Shuffle without percentages (workload decides) and the
 // protected pipeline's 15 completed working days. Shadow Mode only: the
 // preview never moves a lead or ends a protection. Synthetic data only.
@@ -119,6 +119,7 @@ beforeEach(async () => {
       "allow_previous_agents=false,daily_cap=20,workload_cap=300,receivers='[]',contact_gap_hours=48," +
       "max_agents_contacted=3,uncalled_cap=150,agent_daily_shuffle_cap=10,total_daily_shuffle_cap=30,protected_inactive_days=15 where id",
   );
+  await activateReceivers(t.pg, admin);
 });
 
 describe("Auto Shuffle settings without percentages (099)", () => {

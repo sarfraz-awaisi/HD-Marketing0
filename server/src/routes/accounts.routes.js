@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { receivingRefusal } from "../utils/receiving.js";
 import { mfaResetRequest } from "../utils/validators.js";
 import { mfaRpc } from "../services/mfa.js";
 import { z } from "zod";
@@ -58,6 +59,9 @@ const fail = (message, status, code) =>
   Object.assign(new Error(message), { status, code });
 function checked({ data, error }) {
   if (!error) return data;
+  // Update 100: a handover to an agent who cannot receive now, with why.
+  const refused = receivingRefusal(error);
+  if (refused) throw refused;
   if (["PGRST202", "PGRST205", "42883", "42P01"].includes(error.code))
     throw fail(
       "Accounts needs a database update. Apply CRM migration 016.",
