@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { receivingRefusal } from "../utils/receiving.js";
 import { adminOnly } from "../middleware/role.js";
 import {
   exportLimit,
@@ -31,6 +32,9 @@ import { teamCsv } from "../services/teamPerformance.js";
 export async function salesRpc(db, name, args, update = "038 after 037") {
   const { data, error } = await db.rpc(name, args);
   if (!error) return data;
+  // Update 100: an agent who cannot receive now, named with why.
+  const refused = receivingRefusal(error);
+  if (refused) throw refused;
   // Update 095/096: a Do Not Contact refusal names the lead; never generic.
   if (/^HD-\d+: this customer asked not to be contacted/.test(error.message || ""))
     throw Object.assign(new Error(error.message), { status: 409 });

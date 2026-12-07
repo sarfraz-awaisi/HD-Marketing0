@@ -41,6 +41,10 @@ import { usageOption } from "../../lib/leadUsage";
 import AgentFilter from "./AgentFilter";
 import OutcomeFilter from "./OutcomeFilter";
 import AutoAssignSettings from "./AutoAssignSettings";
+import {
+  ReceivingRefusals,
+  receivingRefusalText,
+} from "./ReceivingEligibility";
 // Administrators' All leads (update 057), built like an agent's Assigned
 // leads: the database searches every lead by name or contact number (or an
 // HD number written with HD), applies the filters together and counts and
@@ -855,6 +859,10 @@ async function moveChecked(lead, agent, list) {
   const body = { lead_ids: [lead.id], agent_ids: [agent], ...list };
   const moving = lead.assigned_agent ? "reassigned" : "assigned";
   const plan = await api("/leads/distribute/preview", { method: "POST", body });
+  // Update 100: an agent who cannot receive now, before anything moves.
+  const [refused] = plan.receiving?.refused || [];
+  if (refused)
+    throw new Error(receivingRefusalText(refused, plan.receiving.caps));
   const [row] = plan.results;
   if (row?.result === "reassigned" && row.from !== lead.assigned_agent)
     throw new Error(
@@ -1462,6 +1470,7 @@ function DistributeDialog({
         ) : (
           !preview.error && <Loader />
         ))}
+      <ReceivingRefusals receiving={plan?.receiving} />
       {busy && ids.length > 500 && (
         <p className="lead-muted" role="status">
           Assigning {plural(ids.length, "lead")}, 500 at a time. Keep this
@@ -1473,7 +1482,14 @@ function DistributeDialog({
           Cancel
         </Button>
         <Button
-          disabled={busy || !plan || !moves || plan.over || takeProblem}
+          disabled={
+            busy ||
+            !plan ||
+            !moves ||
+            plan.over ||
+            takeProblem ||
+            plan.receiving?.refused?.length > 0
+          }
           onClick={confirm}
         >
           {busy ? "Assigning…" : plan && !moves ? "Nothing to move" : "Assign"}
@@ -1579,9 +1595,10 @@ function AssignmentResults({ result, onClose }) {
           was being assigned, and the parts after it, were not assigned. */}
       {result.partial && (
         <div role="alert" className="error">
-          Not every lead was assigned: some changed, or the CRM could not
-          finish, so they and the leads after them are listed below as failed.
-          Check them and assign them again.
+          Not every lead was assigned: some changed, an agent could not receive
+          more, or the CRM could not finish, so they and the leads after them
+          are listed below as failed, with why. Check them and assign them
+          again.
         </div>
       )}
       {result.agents ? (

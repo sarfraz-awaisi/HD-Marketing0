@@ -11,6 +11,7 @@ import {
   Table,
   useToast,
 } from "../../components/common/UI";
+import { ReceivingSection, ReceivingStatus } from "../../components/leads/ReceivingEligibility";
 // Update 096: Smart Auto Shuffle, Shadow Mode only. Administrators set the
 // rules and run a dry run that lists which leads WOULD move, to whom and
 // why, and which are left out. Nothing here moves a lead: there is no live
@@ -18,6 +19,9 @@ import {
 // fairer rules, contact limits and a list of leads for administrators' review.
 // Update 099: no percentages (receiving agents are ticked; the choice follows
 // workload) and the protected pipeline's working days, state by state.
+// Update 100: a receiving agent must also have worked recently (saved call
+// outcomes on 3 of their last 5 working days with leads), with the reasons
+// shown; administrators' exceptions are listed below the dry run.
 export const ruleLabels = {
   never_worked: "Never worked",
   interested: "Interested, no contact",
@@ -53,6 +57,7 @@ const blockLabels = {
   leave: "leave",
   day_off: "day off",
   capacity: "capacity",
+  not_eligible: "not working recently or held",
 };
 export const protectedLabels = {
   active: "Protected, in time",
@@ -155,6 +160,7 @@ export default function AutoShuffle() {
               Auto Shuffle is Off. Choose Shadow Mode and save to run a dry run.
             </p>
           )}
+          <ReceivingSection className="auto-shuffle-receiving" />
         </>
       )}
     </>
@@ -394,6 +400,12 @@ function Preview() {
             key: "on_leave",
             label: "Away (today or next work day)",
             render: (r) => (r.on_leave ? "Leave" : r.day_off ? "Day off" : "No"),
+          },
+          {
+            key: "eligible",
+            label: "Can receive",
+            render: (r) =>
+              r.eligible === undefined ? "—" : <ReceivingStatus ok={r.eligible} reasons={r.reasons || []} />,
           },
         ]}
         rows={p.distribution.map((d) => ({ ...d, id: d.agent_id }))}

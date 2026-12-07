@@ -13,7 +13,8 @@ export async function autoAssignRpc(db, name, args) {
     { rpc: async () => ({ error }) },
     name,
     args,
-    "091 after 090",
+    // Update 100: the receiving limits are only in update 100's functions.
+    args?.p_capacity ? "100 after 099" : "091 after 090",
   );
 }
 

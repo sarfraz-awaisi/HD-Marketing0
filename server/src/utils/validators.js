@@ -920,9 +920,20 @@ export const leadDistribution = z
 // above 0 and up to 100 with at most two decimals, adding up to exactly 100
 // (worked out in hundredths, so 33.33 + 33.33 + 33.34 is exact).
 const hundredths = (n) => Math.round(n * 100);
+// Update 100: the receiving limits (each agent's not called yet, open and
+// received today) and whether they apply. Optional: unchanged when absent.
+const autoAssignCapacity = z
+  .object({
+    protection: z.boolean(),
+    uncalled_cap: z.number().int().min(1).max(2000),
+    open_cap: z.number().int().min(1).max(5000),
+    daily_cap: z.number().int().min(1).max(500),
+  })
+  .strict();
 const autoAssignFields = {
   batch_size: z.number().int().min(1).max(500),
   scope: z.enum(["new", "backlog"]),
+  capacity: autoAssignCapacity.optional(),
   agents: z
     .array(
       z
@@ -960,6 +971,17 @@ export const autoAssignSave = z
   .strict();
 export const autoAssignState = z
   .object({ state: z.enum(["on", "off", "paused"]) })
+  .strict();
+// Update 100: an administrator's exception for one agent: Activate (counts
+// as active) or Hold (receives nothing), for 1 to 14 days, with a reason.
+export const receiverException = z
+  .object({
+    agent_id: uuid,
+    kind: z.enum(["activate", "hold"]),
+    purpose: z.enum(["assign", "shuffle", "both"]),
+    days: z.number().int().min(1).max(14),
+    reason: z.string().trim().min(5).max(300),
+  })
   .strict();
 // Attendance (update 040). Self-service bodies never carry a user id: the
 // employee always comes from the verified session.

@@ -2,7 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.js";
 import { trustedMfaFixture } from "./trusted-mfa-fixture.js";
-import { resetPeople, startCrmDatabase } from "./crm-fixture.js";
+import {
+  activateReceivers,
+  resetPeople,
+  startCrmDatabase,
+} from "./crm-fixture.js";
 // Update 098: sales teams and Team Leads. Synthetic data only. Team A: Ali
 // (Team Lead) and Omar; Team B: Sara (Team Lead) and Zain; Noor in no team.
 const id = (n) => `98000000-0000-4000-8000-00000000000${n}`;
@@ -401,6 +405,9 @@ describe("Teams and Team Leads (098)", () => {
         "low_priority_days=2,max_rotations=2,cooldown_hours=48,allow_previous_agents=false,daily_cap=20,workload_cap=300," +
         "receivers='[]',contact_gap_hours=48,max_agents_contacted=3,uncalled_cap=150,agent_daily_shuffle_cap=10,total_daily_shuffle_cap=30 where id",
     );
+    // Update 100: these synthetic agents have no call history; activate them
+    // so this test still checks team boundaries, not recent work.
+    await activateReceivers(t.pg, admin);
     const team = await lead("Team A, never worked", ali);
     const loose = await lead("No team, never worked", ali);
     await allocate([team], A);

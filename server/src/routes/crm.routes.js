@@ -10,6 +10,7 @@ import multer from "multer";
 import { z } from "zod";
 import { adminOnly } from "../middleware/role.js";
 import { contactBlockError, protectionRouter } from "./protection.routes.js";
+import { receivingRefusal } from "../utils/receiving.js";
 import { shuffleRouter } from "./shuffle.routes.js";
 import {
   exportLimit,
@@ -45,6 +46,7 @@ import {
   autoAssignPreview,
   autoAssignSave,
   autoAssignState,
+  receiverException,
   leadIds,
   manyLeadIds,
   erasePreviewIds,
@@ -63,6 +65,7 @@ import { assign } from "../services/leadAssignment.js";
 import {
   distributeByQuotas,
   distributeInParts,
+  receivingCheck,
   eachPart,
   partSize,
   wholeRounds,
@@ -1036,11 +1039,18 @@ export function crmRouter(db, options = {}) {
         apply,
         token: body.token,
       };
-      res.json(
-        body.quotas
-          ? await distributeByQuotas(call, { ...job, quotas: body.quotas })
-          : await distributeInParts(call, job),
-      );
+      const result = body.quotas
+        ? await distributeByQuotas(call, { ...job, quotas: body.quotas })
+        : await distributeInParts(call, job);
+      // Update 100: a plan not carried out says which chosen agents cannot
+      // take their share now (receiving limits on), and why.
+      if (!result.applied)
+        result.receiving = await receivingCheck(
+          db,
+          req.user.id,
+          result.results,
+        );
+      res.json(result);
     });
   // Update 091: automatic lead distribution (All leads → Unassigned → Auto
   // Assign Settings). Administrators only, here and in the database. The
@@ -1065,6 +1075,8 @@ export function crmRouter(db, options = {}) {
           p_batch: body.batch_size,
           p_rules: body.agents,
           p_scope: body.scope,
+          // Update 100: only when given, so the call is 091's otherwise.
+          ...(body.capacity && { p_capacity: body.capacity }),
         }),
       );
     },
@@ -1084,6 +1096,7 @@ export function crmRouter(db, options = {}) {
           p_scope: body.scope,
           p_rules: body.agents,
           p_request: req.id,
+          ...(body.capacity && { p_capacity: body.capacity }),
         }),
       );
     },
@@ -1112,6 +1125,54 @@ export function crmRouter(db, options = {}) {
         .strict()
         .parse(req.body ?? {});
       res.json(await runAutoAssign(db, req.user.id, req.id));
+    },
+  );
+  // Update 100: who can receive leads automatically now (Auto Assignment
+  // and Auto Shuffle), why not, and administrators' time-limited
+  // exceptions. Administrators only, here and in the database.
+  const receiving = (name, args) => salesRpc(db, name, args, "100 after 099");
+  router.get("/leads/receiving", adminOnly, reportLimit, async (req, res) =>
+    res
+      .set("Cache-Control", "no-store")
+      .json(
+        await receiving("receiver_eligibility_list", { p_actor: req.user.id }),
+      ),
+  );
+  router.post(
+    "/leads/receiving/exceptions",
+    adminOnly,
+    sensitiveLimit,
+    async (req, res) => {
+      const body = receiverException.parse(req.body);
+      res.json(
+        await receiving("receiver_exception_save", {
+          p_actor: req.user.id,
+          p_agent: body.agent_id,
+          p_kind: body.kind,
+          p_purpose: body.purpose,
+          p_days: body.days,
+          p_reason: body.reason,
+          p_request: req.id,
+        }),
+      );
+    },
+  );
+  router.post(
+    "/leads/receiving/exceptions/:id/end",
+    adminOnly,
+    sensitiveLimit,
+    async (req, res) => {
+      const id = z.string().uuid().parse(req.params.id);
+      z.object({})
+        .strict()
+        .parse(req.body ?? {});
+      res.json(
+        await receiving("receiver_exception_end", {
+          p_actor: req.user.id,
+          p_id: id,
+          p_request: req.id,
+        }),
+      );
     },
   );
   router.get("/leads/selection", adminOnly, reportLimit, async (req, res) => {
@@ -1201,8 +1262,10 @@ export function crmRouter(db, options = {}) {
       uuid.parse(req.params.id),
       body.agent_id,
     );
-    // Update 095: a lead on Do Not Contact is not given to an agent.
-    const blocked = contactBlockError(result.error);
+    // Update 095: a lead on Do Not Contact is not given to an agent. Update
+    // 100: nor to an agent who cannot receive now.
+    const blocked =
+      contactBlockError(result.error) || receivingRefusal(result.error);
     if (blocked) throw blocked;
     res.json({ agent_id: unwrap(result) });
   });

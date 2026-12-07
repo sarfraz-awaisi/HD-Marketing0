@@ -175,6 +175,36 @@ describe("Auto Shuffle (096)", () => {
     expect(mocks.api.mock.calls.filter(([, o]) => o?.method && o.method !== "GET")).toEqual([]);
   });
 
+  it("shows whether each receiving agent can receive now, and why not (update 100)", async () => {
+    const withPolicy = {
+      ...preview,
+      distribution: [
+        { ...preview.distribution[0], eligible: false, reasons: ["inactive", "not_recent"] },
+        { ...preview.distribution[1], eligible: true, reasons: [] },
+      ],
+      for_review: [
+        { lead_id: "l7", lead_no: 17, name: "Customer Seven", reason: "no_safe_receiver", detail: ["not_eligible"], working_days: 4, from: ali },
+      ],
+    };
+    const base = mocks.api.getMockImplementation();
+    mocks.api.mockImplementation(async (path, options) =>
+      path.startsWith("/auto-shuffle/preview?") ? withPolicy : base(path, options),
+    );
+    open("/leads/auto-shuffle");
+    await screen.findByText(/Dry run — no lead has been moved/, undefined, { timeout: 8000 });
+    expect(screen.getByRole("columnheader", { name: "Can receive" })).toBeInTheDocument();
+    const aliRow = screen.getAllByRole("row").find((r) => r.textContent.startsWith("Ali Agent0"));
+    expect(within(aliRow).getByText("Not now")).toBeInTheDocument();
+    expect(within(aliRow).getByText("Not enough saved call outcomes on recent working days")).toBeInTheDocument();
+    const saraRow = screen.getAllByRole("row").find((r) => r.textContent.startsWith("Sara Agent1"));
+    expect(within(saraRow).getByText("Can receive")).toBeInTheDocument();
+    expect(screen.getByText(/Customer Seven/).closest("tr")).toHaveTextContent(
+      "No safe receiving agent (not working recently or held)",
+    );
+    // The eligibility list loads only when opened.
+    expect(mocks.api.mock.calls.some(([p]) => p === "/leads/receiving")).toBe(false);
+  });
+
   it("saves receiving agents without percentages, and the protected days", async () => {
     // Update 099: an older saved percentage is never sent back.
     current = settings({ receivers: [{ agent_id: ali.id, percent: 60 }] });

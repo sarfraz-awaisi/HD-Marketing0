@@ -118,3 +118,15 @@ export async function resetPeople(pg, [admin, agent, other]) {
     [admin, agent],
   );
 }
+// Update 100: Auto Shuffle receivers must pass the shared receiving policy
+// (saved call outcomes on 3 of their last 5 working days). Suites testing
+// other rules start their synthetic agents, who have no call history, with
+// an administrator's 14-day Activate exception for Auto Shuffle, which only
+// stands in for that history (leave, schedules, limits and teams still
+// apply). The policy itself is tested in receiver-eligibility-100.
+export async function activateReceivers(pg, admin) {
+  await pg.query(
+    "insert into crm_private.receiver_exceptions(agent_id,kind,purpose,reason,expires_at,created_by) select p.id,'activate','shuffle','Synthetic test agent',now()+interval '14 days',$1 from profiles p where p.role='agent' and p.active and p.deleted_at is null",
+    [admin],
+  );
+}
