@@ -5,6 +5,7 @@ import { reportLimit, sensitiveLimit } from "../middleware/rateLimit.js";
 import { salesRpc } from "./sales.routes.js";
 import { safeguardRpc } from "./protection.routes.js";
 import { uuid } from "../utils/validators.js";
+import { runShuffle, shuffleRpc } from "../services/autoShuffle.js";
 
 // Update 096: Smart Auto Shuffle settings and its Shadow Mode preview, for
 // administrators. Nothing here moves a lead: the preview only reports which
@@ -12,10 +13,14 @@ import { uuid } from "../utils/validators.js";
 // contact gap, most agents per customer, receiving capacity and the review list.
 // Update 099: no receiving percentages (one sent is refused with a clear
 // message) and the protected pipeline's working days.
+// Update 101: Live mode (typing LIVE), its run time, Run now, the runs with
+// their moves and Undo, and administrators' decisions on the review list.
 const days = z.number().int().min(1).max(30);
 export const shuffleSettings = z
   .object({
-    mode: z.enum(["off", "shadow"]),
+    mode: z.enum(["off", "shadow", "live"]),
+    confirm: z.literal("LIVE"),
+    run_at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:00)?$/),
     never_worked_days: days,
     interested_days: days,
     missed_followup_days: days,
@@ -53,6 +58,54 @@ const previewQuery = z
     page_size: z.coerce.number().int().min(1).max(200).default(50),
   })
   .strict();
+const runsQuery = z
+  .object({ page, page_size: z.coerce.number().int().min(1).max(50).default(20) })
+  .strict();
+// The leads chosen, and the agent the administrator saw with each: a lead
+// whose agent changed since is not done (update 101).
+const chosen = {
+  lead_ids: z.array(uuid).min(1).max(200),
+  expected: z.record(uuid, uuid.nullable()),
+};
+const reviewBody = z
+  .discriminatedUnion("action", [
+    z
+      .object({
+        action: z.literal("close_lost"),
+        ...chosen,
+        lost_reason: z.enum([
+          "not_interested",
+          "wrong_number",
+          "no_response",
+          "bought_elsewhere",
+          "price",
+          "location",
+          "budget",
+          "other",
+        ]),
+        note: z.string().trim().max(500).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        action: z.literal("keep"),
+        ...chosen,
+        days: z.number().int().min(1).max(30),
+        reason: z.string().trim().min(5).max(300),
+      })
+      .strict(),
+    z
+      .object({
+        action: z.literal("move"),
+        ...chosen,
+        agent_id: uuid,
+        reason: z.string().trim().min(5).max(300),
+      })
+      .strict(),
+  ])
+  .refine((b) => b.lead_ids.every((id) => Object.hasOwn(b.expected, id)), {
+    message: "Reload the review list and choose the leads again.",
+  });
 const custodyBody = z
   .object({
     from_agent: uuid,
@@ -96,6 +149,54 @@ export function shuffleRouter(db) {
         },
         rules,
       ),
+    );
+  });
+  // Update 101: Run now (Live only): the moves the dry run plans now.
+  router.post("/auto-shuffle/run", adminOnly, sensitiveLimit, async (req, res) =>
+    res.json(await runShuffle(db, req.user.id, "manual", req.id)),
+  );
+  router.get("/auto-shuffle/runs", adminOnly, async (req, res) => {
+    const q = runsQuery.parse(req.query);
+    res.json(
+      await shuffleRpc(db, "shuffle_runs_list", {
+        p_actor: req.user.id,
+        p_page: q.page,
+        p_page_size: q.page_size,
+      }),
+    );
+  });
+  router.get("/auto-shuffle/runs/:id", adminOnly, async (req, res) =>
+    res.json(
+      await shuffleRpc(db, "shuffle_run_moves", {
+        p_actor: req.user.id,
+        p_run: uuid.parse(req.params.id),
+      }),
+    ),
+  );
+  router.post("/auto-shuffle/runs/:id/undo", adminOnly, sensitiveLimit, async (req, res) =>
+    res.json(
+      await shuffleRpc(db, "shuffle_run_undo", {
+        p_actor: req.user.id,
+        p_run: uuid.parse(req.params.id),
+        p_request: req.id,
+      }),
+    ),
+  );
+  // Review list decisions: Close as Lost, Keep with the agent, Move.
+  router.post("/auto-shuffle/review", adminOnly, sensitiveLimit, async (req, res) => {
+    const b = reviewBody.parse(req.body);
+    res.json(
+      await shuffleRpc(db, "shuffle_review_action", {
+        p_actor: req.user.id,
+        p_action: b.action,
+        p_leads: b.lead_ids,
+        p_expected: b.expected,
+        p_agent: b.agent_id ?? null,
+        p_days: b.days ?? null,
+        p_reason: b.reason ?? b.note ?? null,
+        p_lost_reason: b.lost_reason ?? null,
+        p_request: req.id,
+      }),
     );
   });
   // The Do Not Contact records of an employee who has left or been

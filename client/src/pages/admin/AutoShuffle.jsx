@@ -12,6 +12,8 @@ import {
   useToast,
 } from "../../components/common/UI";
 import { ReceivingSection, ReceivingStatus } from "../../components/leads/ReceivingEligibility";
+import { LiveRuns, ReviewActions } from "../../components/leads/AutoShuffleLive";
+import { reasonLabels, reviewLabels, ruleLabels } from "../../lib/autoShuffle";
 // Update 096: Smart Auto Shuffle, Shadow Mode only. Administrators set the
 // rules and run a dry run that lists which leads WOULD move, to whom and
 // why, and which are left out. Nothing here moves a lead: there is no live
@@ -22,35 +24,9 @@ import { ReceivingSection, ReceivingStatus } from "../../components/leads/Receiv
 // Update 100: a receiving agent must also have worked recently (saved call
 // outcomes on 3 of their last 5 working days with leads), with the reasons
 // shown; administrators' exceptions are listed below the dry run.
-export const ruleLabels = {
-  never_worked: "Never worked",
-  interested: "Interested, no contact",
-  missed_followup: "Missed follow-up",
-  low_priority: "Busy / Number off / No answer",
-  protected_inactive: "Protected, no customer contact",
-};
-export const reasonLabels = {
-  do_not_contact: "Do Not Contact",
-  protected: "Protected lead",
-  cooldown: "Moved recently (cooldown)",
-  max_rotations: "Rotation limit reached",
-  no_eligible_receiver: "No eligible receiving agent",
-  agent_inactive: "Current agent no longer active",
-  recent_contact: "Customer spoken to recently",
-  daily_limit: "Daily limit reached (waits for a later day)",
-};
-export const reviewLabels = {
-  followup_missing: "Follow-up required, no follow-up booked ahead",
-  visit_missing: "Site visit scheduled, no visit booked or completed",
-  deal_missing: "Deal discussion, no open deal",
-  deal_stale: "Open deal, no recent contact",
-  high_exposure: "High contact exposure",
-  no_safe_receiver: "No safe receiving agent",
-  followup_unverified: "Follow-up ahead the customer did not agree to",
-  commitment_unsupported: "Visit booked without an answered call",
-  commitment_postponed: "Commitment moved 3 or more times",
-  commitment_distant: "Commitment more than 30 days ahead",
-};
+// Update 101: Live mode (typing LIVE): each CRM work day from the run time,
+// the dry run's plan is moved; Run now, the runs with every move, Undo within
+// 48 hours, and decisions on the review list (Close as Lost, Keep, Move).
 const blockLabels = {
   team_only: "team members only",
   earlier_agents: "earlier agents",
@@ -123,6 +99,7 @@ const editable = [
   "low_priority_outcomes",
   "allow_previous_agents",
   "receivers",
+  "run_at",
 ];
 
 export default function AutoShuffle() {
@@ -137,12 +114,15 @@ export default function AutoShuffle() {
           <span className="eyebrow">LEAD PIPELINE SAFEGUARDS</span>
           <h1>Auto Shuffle</h1>
           <p>
-            Shadow Mode only: a dry run shows which leads would move to another
-            agent, and why. No lead is moved. Do Not Contact leads are never
-            moved. A protected pipeline lead stays with its agent until it
-            goes the protected working days without customer contact; then it
-            is listed for review, or planned like any other lead when nothing
-            holds it. Auto Assignment and its percentages are not affected.
+            Shadow Mode: a dry run shows which leads would move to another
+            agent, and why; no lead is moved. Live: each CRM work day from the
+            run time, the leads the dry run plans are moved, within the daily
+            limits, and every run can be undone for 48 hours. Do Not Contact
+            leads are never moved. A protected pipeline lead stays with its
+            agent until it goes the protected working days without customer
+            contact; then it is listed for review, or planned like any other
+            lead when nothing holds it. Auto Assignment and its percentages
+            are not affected.
           </p>
         </div>
       </div>
@@ -153,13 +133,14 @@ export default function AutoShuffle() {
       ) : (
         <>
           <SettingsForm data={settings.data} />
-          {settings.data.mode === "shadow" ? (
-            <Preview />
-          ) : (
+          {settings.data.mode === "off" ? (
             <p className="empty">
               Auto Shuffle is Off. Choose Shadow Mode and save to run a dry run.
             </p>
+          ) : (
+            <Preview live={settings.data.mode === "live"} agents={settings.data.agents} />
           )}
+          <LiveRuns live={settings.data.mode === "live"} />
           <ReceivingSection className="auto-shuffle-receiving" />
         </>
       )}
@@ -173,7 +154,10 @@ function SettingsForm({ data }) {
   const [form, setForm] = useState(data);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [confirm, setConfirm] = useState("");
   useEffect(() => setForm(data), [data]);
+  // Update 101: switching to Live needs the word LIVE.
+  const goingLive = form.mode === "live" && data.mode !== "live";
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   const receivers = form.receivers || [];
   const receives = (id) => receivers.some((r) => r.agent_id === id);
@@ -191,12 +175,16 @@ function SettingsForm({ data }) {
     try {
       const body = Object.fromEntries(editable.map((k) => [k, form[k]]));
       body.receivers = receivers.map((r) => ({ agent_id: r.agent_id }));
+      body.run_at = (form.run_at || "10:00").slice(0, 5);
+      if (goingLive) body.confirm = confirm.trim();
       const saved = await api("/auto-shuffle/settings", {
         method: "PUT",
         body,
       });
       client.setQueryData(["auto-shuffle-settings"], saved);
       client.invalidateQueries({ queryKey: ["auto-shuffle-preview"] });
+      client.invalidateQueries({ queryKey: ["auto-shuffle-runs"] });
+      setConfirm("");
       toast("Auto Shuffle settings saved.");
     } catch (failure) {
       setError(failure);
@@ -229,7 +217,34 @@ function SettingsForm({ data }) {
         >
           <option value="off">Off</option>
           <option value="shadow">Shadow Mode (dry run, moves nothing)</option>
+          <option value="live">Live (moves leads each working morning)</option>
         </select>
+      </label>
+      {goingLive && (
+        <div className="pipeline-hint" role="alert">
+          <p>
+            Live moves real leads to other agents each CRM work day from the
+            run time, within the daily limits below. Check the dry run and
+            the limits first. Every run is listed and can be undone for 48
+            hours.
+          </p>
+          <label>
+            Type LIVE to confirm
+            <input value={confirm} onChange={(e) => setConfirm(e.target.value)} disabled={busy} autoComplete="off" />
+          </label>
+        </div>
+      )}
+      <label>
+        Live: run time each CRM work day (Pakistan time)
+        <input
+          type="time"
+          min="07:00"
+          max="19:00"
+          required
+          value={(form.run_at || "10:00").slice(0, 5)}
+          onChange={(e) => set("run_at", e.target.value)}
+          disabled={busy}
+        />
       </label>
       {dayFields.map(([k, label]) => number(k, label, 1, 30))}
       <fieldset>
@@ -291,7 +306,7 @@ function SettingsForm({ data }) {
         </p>
       </fieldset>
       {error && <ErrorBox error={error} />}
-      <Button type="submit" disabled={busy}>
+      <Button type="submit" disabled={busy || (goingLive && confirm.trim() !== "LIVE")}>
         Save settings
       </Button>
     </form>
@@ -307,8 +322,13 @@ const count = (map, labels) =>
   ));
 
 const pageSize = 50;
-function Preview() {
+function Preview({ live, agents }) {
+  const client = useQueryClient();
   const [pages, setPages] = useState({ move: 1, excluded: 1, review: 1, protected: 1 });
+  // Update 101: the chosen review leads as the list showed them (any page),
+  // with the agent seen, so a decision is checked against it.
+  const [picked, setPicked] = useState({});
+  const selected = Object.keys(picked);
   const params = new URLSearchParams({
     move_page: pages.move,
     excluded_page: pages.excluded,
@@ -340,7 +360,7 @@ function Preview() {
   const from = { key: "from", label: "Current agent", render: (r) => r.from?.name };
   return (
     <section aria-label="Shadow Mode preview">
-      <h2>Dry run — no lead has been moved</h2>
+      <h2>{live ? "Next run's plan (dry run) — not moved yet" : "Dry run — no lead has been moved"}</h2>
       <Button type="button" onClick={() => query.refetch()} disabled={query.isFetching}>
         Run dry run again
       </Button>
@@ -399,7 +419,8 @@ function Preview() {
           {
             key: "on_leave",
             label: "Away (today or next work day)",
-            render: (r) => (r.on_leave ? "Leave" : r.day_off ? "Day off" : "No"),
+            render: (r) =>
+              r.on_leave ? "Leave" : r.day_off ? "Day off" : r.shift_ending ? "Shift ends soon" : "No",
           },
           {
             key: "eligible",
@@ -454,6 +475,10 @@ function Preview() {
         onPage={(excluded) => setPages((x) => ({ ...x, excluded }))}
       />
       <h3>For administrators' review (never moved automatically)</h3>
+      <p className="field-hint">
+        Tick leads to close them as Lost, keep them with their agent for a
+        while, or move them to an agent you choose.
+      </p>
       <Table
         columns={[
           lead,
@@ -463,6 +488,34 @@ function Preview() {
         ]}
         rows={withId(p.for_review || [])}
         empty="No lead needs review."
+        selection={{
+          ids: selected,
+          max: 200,
+          toggle: (id, on) =>
+            setPicked((x) => {
+              const { [id]: _gone, ...rest } = x;
+              const row = (p.for_review || []).find((r) => r.lead_id === id);
+              return on && row ? { ...rest, [id]: row } : rest;
+            }),
+          togglePage: (rows, on) =>
+            setPicked((x) => {
+              const next = { ...x };
+              for (const r of rows) {
+                if (on) next[r.id] = r;
+                else delete next[r.id];
+              }
+              return next;
+            }),
+        }}
+      />
+      <ReviewActions
+        picked={Object.values(picked)}
+        agents={agents}
+        reasonText={reviewText}
+        onDone={() => {
+          setPicked({});
+          client.invalidateQueries({ queryKey: ["auto-shuffle-preview"] });
+        }}
       />
       <Pagination
         page={pages.review}

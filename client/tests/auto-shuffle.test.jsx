@@ -134,13 +134,13 @@ describe("Auto Shuffle (096)", () => {
     ]);
   });
 
-  it("offers only Off and Shadow Mode, and shows what would move and why", async () => {
+  it("offers Off, Shadow Mode and Live, and shows what would move and why", async () => {
     open("/leads/auto-shuffle");
     expect(
       await screen.findByRole("heading", { name: "Auto Shuffle" }, { timeout: 8000 }),
     ).toBeInTheDocument();
     const mode = await screen.findByRole("combobox", { name: /Mode/ });
-    expect(within(mode).getAllByRole("option").map((o) => o.value)).toEqual(["off", "shadow"]);
+    expect(within(mode).getAllByRole("option").map((o) => o.value)).toEqual(["off", "shadow", "live"]);
     expect(await screen.findByText(/Dry run — no lead has been moved/)).toBeInTheDocument();
     const moving = screen.getByText(/Customer One/).closest("tr");
     expect(moving).toHaveTextContent("Never worked (4 working days)");
@@ -258,5 +258,245 @@ describe("Do Not Contact records of a former employee (096)", () => {
       confirm: "TRANSFER",
     });
     expect(await screen.findByText("2 Do Not Contact records moved. They stay blocked.")).toBeInTheDocument();
+  });
+});
+
+describe("Auto Shuffle Live (101)", () => {
+  const run = {
+    id: "r1",
+    trigger: "schedule",
+    actor: "Owner",
+    run_on: "2026-12-09",
+    part: 1,
+    status: "moved",
+    planned: 2,
+    moved: 1,
+    skipped: 1,
+    created_at: "2026-12-09T05:00:00Z",
+    can_undo: true,
+  };
+  const runs = (extra = {}) => ({
+    mode: "live",
+    run_at: "10:00",
+    run_until: "12:00",
+    run_now_until: "16:00",
+    next_run_on: "2026-12-10",
+    worker_runs_job: false,
+    total: 1,
+    page: 1,
+    page_size: 20,
+    runs: [run],
+    ...extra,
+  });
+  const moves = {
+    ...run,
+    moves: [
+      { lead_id: "l1", lead_no: 11, name: "Customer One", rule: "never_worked", working_days: 4, status: "moved", from: ali, to: sara },
+      {
+        lead_id: "l9", lead_no: 19, name: "Customer Nine", rule: "interested", working_days: 6, status: "skipped",
+        note: "Choose another agent: Sara Agent cannot receive leads now (held by an administrator).", from: ali, to: sara,
+      },
+    ],
+  };
+  const reviewing = {
+    ...preview,
+    totals: { ...preview.totals, for_review: 2 },
+    for_review: [
+      { lead_id: "l7", lead_no: 17, name: "Customer Seven", reason: "Wrong number", working_days: 4, from: ali },
+      { lead_id: "l8", lead_no: 18, name: "Customer Eight", reason: "Not interested", working_days: 5, from: ali },
+      { lead_id: "l20", lead_no: 20, name: "Customer Twenty", reason: "high_exposure", detail: 4, working_days: 6, from: ali },
+    ],
+  };
+  beforeEach(() => {
+    const base = mocks.api.getMockImplementation();
+    mocks.api.mockImplementation(async (path, options) => {
+      if (path === "/auto-shuffle/run") return { status: "moved", moved: 2, skipped: 0, runs: ["r2"] };
+      if (path === "/auto-shuffle/runs/r1/undo") return { undone: 1, kept: 0, run: moves };
+      if (path.startsWith("/auto-shuffle/runs/")) return moves;
+      if (path.startsWith("/auto-shuffle/runs")) return runs({ mode: current.mode });
+      if (path === "/auto-shuffle/review")
+        return options.body.action === "move"
+          ? {
+              done: 0,
+              skipped: 1,
+              failed: 0,
+              done_leads: [],
+              not_done: [
+                {
+                  lead_id: "l8",
+                  lead_no: 18,
+                  kind: "skipped",
+                  reason:
+                    "It has a site visit marked scheduled for 12 Dec 2026 15:00: it stays with its agent until the visit is completed or cancelled.",
+                },
+              ],
+            }
+          : {
+              done: options.body.lead_ids.length,
+              skipped: 0,
+              failed: 0,
+              done_leads: options.body.lead_ids.map((id) => ({
+                lead_id: id,
+                lead_no: reviewing.for_review.find((r) => r.lead_id === id).lead_no,
+              })),
+              not_done: [],
+            };
+      if (path.startsWith("/auto-shuffle/preview?")) return reviewing;
+      return base(path, options);
+    });
+  });
+
+  it("switches to Live only after typing LIVE, with the run time", async () => {
+    const user = userEvent.setup();
+    open("/leads/auto-shuffle");
+    const mode = await screen.findByRole("combobox", { name: /Mode/ }, { timeout: 8000 });
+    expect(screen.getByLabelText(/Live: run time each CRM work day/)).toHaveValue("10:00");
+    await user.selectOptions(mode, "live");
+    const save = screen.getByRole("button", { name: "Save settings" });
+    expect(save).toBeDisabled();
+    await user.type(screen.getByLabelText("Type LIVE to confirm"), "LIVE");
+    expect(save).toBeEnabled();
+    await user.click(save);
+    const put = mocks.api.mock.calls.filter(([, o]) => o?.method === "PUT").at(-1)[1].body;
+    expect(put).toMatchObject({ mode: "live", confirm: "LIVE", run_at: "10:00" });
+    expect(await screen.findByText(/Next run's plan \(dry run\)/)).toBeInTheDocument();
+    // No run until confirmed.
+    expect(mocks.api.mock.calls.some(([p]) => p === "/auto-shuffle/run")).toBe(false);
+  });
+
+  it("lists the runs with each lead, runs now and undoes, each after a confirmation", async () => {
+    current = settings({ mode: "live", run_at: "10:00:00" });
+    const user = userEvent.setup();
+    open("/leads/auto-shuffle");
+    expect(
+      await screen.findByText(/Next automatic run: Thu,? 10 Dec from 10:00 \(Pakistan time; started by 12:00 at the latest/, undefined, {
+        timeout: 8000,
+      }),
+    ).toHaveTextContent("Run now works on CRM work days until 16:00");
+    expect(screen.getByText(/not running the Auto Shuffle job/)).toHaveAttribute("role", "alert");
+    const row = screen.getByText("Moved 1 of 2 planned · 1 skipped").closest("tr");
+    expect(row).toHaveTextContent("Scheduled");
+    await user.click(within(row).getByRole("button", { name: "Show leads" }));
+    const leads = await screen.findByRole("region", { name: "Leads of this run" });
+    expect(within(leads).getByText(/Customer Nine/).closest("tr")).toHaveTextContent(
+      "Not moved: Choose another agent: Sara Agent cannot receive leads now (held by an administrator).",
+    );
+    await user.click(screen.getByRole("button", { name: "Run now" }));
+    expect(mocks.api.mock.calls.some(([p]) => p === "/auto-shuffle/run")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Yes, move them now" }));
+    expect(await screen.findByText("2 leads moved.")).toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: "Undo" }));
+    await user.click(screen.getByRole("button", { name: "Yes, undo this run" }));
+    expect(await screen.findByText("1 lead moved back.")).toBeInTheDocument();
+    const posts = mocks.api.mock.calls.filter(([, o]) => o?.method === "POST").map(([p]) => p);
+    expect(posts).toEqual(["/auto-shuffle/run", "/auto-shuffle/runs/r1/undo"]);
+  });
+
+  it("shows exactly which leads change before applying, and reports done and not done", async () => {
+    const user = userEvent.setup();
+    open("/leads/auto-shuffle");
+    // The review list's row (the result report names leads too).
+    const row = async (name) =>
+      (await screen.findAllByText(name, undefined, { timeout: 8000 }))
+        .map((e) => e.closest("tr"))
+        .find((tr) => tr && within(tr).queryByRole("checkbox"));
+    await user.click(within(await row(/Customer Seven/)).getByRole("checkbox"));
+    let form = screen.getByRole("form", { name: "Decide on the selected leads" });
+    expect(within(form).getByText("1 lead selected")).toBeInTheDocument();
+    // Wrong number only: that lost reason first.
+    expect(within(form).getByLabelText("Lost reason")).toHaveValue("wrong_number");
+    await user.click(within(form).getByRole("button", { name: "Review 1 lead before applying" }));
+    let confirm = screen.getByRole("region", { name: "Confirm the decision" });
+    expect(within(confirm).getByText("Close 1 lead as Lost (Wrong number)?")).toBeInTheDocument();
+    expect(within(confirm).getByText(/Customer Seven/).closest("tr")).toHaveTextContent("Ali Agent");
+    // Nothing is sent before the confirmation.
+    expect(mocks.api.mock.calls.some(([p]) => p === "/auto-shuffle/review")).toBe(false);
+    await user.click(within(confirm).getByRole("button", { name: "Yes, close as lost: 1 lead" }));
+    expect(await screen.findByText("1 lead closed as Lost.")).toBeInTheDocument();
+    let body = mocks.api.mock.calls.filter(([p]) => p === "/auto-shuffle/review").at(-1)[1].body;
+    expect(body).toEqual({ action: "close_lost", lead_ids: ["l7"], expected: { l7: ali.id }, lost_reason: "wrong_number" });
+    expect(screen.getByRole("region", { name: "Result of the decision" })).toHaveTextContent("Done: HD-000017 Customer Seven");
+
+    // Mixed review reasons: no lost reason is chosen for the administrator.
+    await user.click(within(await row(/Customer Eight/)).getByRole("checkbox"));
+    await user.click(within(await row(/Customer Twenty/)).getByRole("checkbox"));
+    form = screen.getByRole("form", { name: "Decide on the selected leads" });
+    expect(within(form).getByLabelText("Lost reason")).toHaveValue("");
+    const review = within(form).getByRole("button", { name: "Review 2 leads before applying" });
+    expect(review).toBeDisabled();
+    await user.selectOptions(within(form).getByLabelText("Lost reason"), "no_response");
+    await user.click(review);
+    confirm = screen.getByRole("region", { name: "Confirm the decision" });
+    expect(confirm).toHaveTextContent("Review reasons: Not interested (1); High contact exposure (4 agents have called) (1)");
+    await user.click(within(confirm).getByRole("button", { name: "Back" }));
+
+    // Keep: a reason, then the confirmation.
+    form = screen.getByRole("form", { name: "Decide on the selected leads" });
+    await user.selectOptions(within(form).getByLabelText("Decision"), "keep");
+    const keep = within(form).getByRole("button", { name: "Review 2 leads before applying" });
+    expect(keep).toBeDisabled();
+    await user.type(within(form).getByLabelText("Reason"), "Customer travelling");
+    await user.click(keep);
+    await user.click(screen.getByRole("button", { name: "Yes, keep with the current agent: 2 leads" }));
+    body = mocks.api.mock.calls.filter(([p]) => p === "/auto-shuffle/review").at(-1)[1].body;
+    expect(body).toEqual({
+      action: "keep",
+      lead_ids: ["l8", "l20"],
+      expected: { l8: ali.id, l20: ali.id },
+      days: 7,
+      reason: "Customer travelling",
+    });
+
+    // Move: an agent and a reason; a lead not moved is listed with why.
+    await user.click(within(await row(/Customer Eight/)).getByRole("checkbox"));
+    form = screen.getByRole("form", { name: "Decide on the selected leads" });
+    await user.selectOptions(within(form).getByLabelText("Decision"), "move");
+    await user.selectOptions(within(form).getByLabelText("Move to"), sara.id);
+    const move = within(form).getByRole("button", { name: "Review 1 lead before applying" });
+    expect(move).toBeDisabled();
+    await user.type(within(form).getByLabelText("Reason"), "Ali is overloaded");
+    await user.click(move);
+    expect(screen.getByText("Move 1 lead to Sara Agent?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Yes, move to another agent: 1 lead" }));
+    body = mocks.api.mock.calls.filter(([p]) => p === "/auto-shuffle/review").at(-1)[1].body;
+    expect(body).toEqual({ action: "move", lead_ids: ["l8"], expected: { l8: ali.id }, agent_id: sara.id, reason: "Ali is overloaded" });
+    const result = await screen.findByRole("region", { name: "Result of the decision" });
+    expect(within(result).getByRole("list", { name: "Leads not done" })).toHaveTextContent(
+      "HD-000018 Customer Eight: skipped (It has a site visit marked scheduled for 12 Dec 2026 15:00: it stays with its agent until the visit is completed or cancelled.)",
+    );
+  });
+
+  it("shows a missed or failed run, and the follow-up handed over with a lead", async () => {
+    current = settings({ mode: "live", run_at: "10:00:00" });
+    const missed = {
+      ...run,
+      id: "r3",
+      status: "missed",
+      planned: 0,
+      moved: 0,
+      skipped: 0,
+      can_undo: false,
+      reason: "Today's scheduled run did not start between 10:00 and 12:00 (the worker was not running, or Live was chosen later). No leads moved on schedule today; it runs again on the next work day.",
+    };
+    const base = mocks.api.getMockImplementation();
+    mocks.api.mockImplementation(async (path, options) => {
+      if (path.startsWith("/auto-shuffle/runs?")) return runs({ runs: [missed, run] });
+      if (path === "/auto-shuffle/runs/r1")
+        return {
+          ...moves,
+          moves: [{ ...moves.moves[0], followup: { cancelled: 1, followup_id: "f1", due_at: "2026-12-09T13:00:00Z", missed: true } }],
+        };
+      return base(path, options);
+    });
+    const user = userEvent.setup();
+    open("/leads/auto-shuffle");
+    const alert = await screen.findByText(/^Latest run missed/, undefined, { timeout: 8000 });
+    expect(alert).toHaveAttribute("role", "alert");
+    expect(alert).toHaveTextContent("did not start between 10:00 and 12:00");
+    expect(screen.getByText(/^Missed: Today's scheduled run/)).toBeInTheDocument();
+    const row = screen.getByText("Moved 1 of 2 planned · 1 skipped").closest("tr");
+    await user.click(within(row).getByRole("button", { name: "Show leads" }));
+    const leads = await screen.findByRole("region", { name: "Leads of this run" });
+    expect(within(leads).getByText(/Customer One/).closest("tr")).toHaveTextContent(/Moved · follow-up handed over \(overdue: call by .+\)/);
   });
 });
