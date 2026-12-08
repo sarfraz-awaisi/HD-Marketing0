@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, date } from "../../lib/api";
 import { formatLeadNo } from "../../lib/formatLeadNo";
 import { lostReasonFor, lostReasons, ruleLabels } from "../../lib/autoShuffle";
+import { ClipboardCheck, History, Play } from "lucide-react";
+import { ShuffleCard } from "./AutoShuffleUI";
 import {
   Button,
   ErrorBox,
@@ -115,8 +117,26 @@ export function LiveRuns({ live }) {
       setShown(id);
     });
   return (
-    <section aria-label="Live runs">
-      <h2>Live runs</h2>
+    <ShuffleCard
+      label="Live runs"
+      className="shuffle-runs"
+      title="Live runs"
+      subtitle="Every run with each lead it moved. A run can be undone for 48 hours."
+      icon={History}
+      aside={
+        live &&
+        confirming !== "run" && (
+          <Button
+            type="button"
+            onClick={() => setConfirming("run")}
+            disabled={busy}
+          >
+            <Play aria-hidden="true" />
+            Run now
+          </Button>
+        )
+      }
+    >
       {live && (
         <p className="pipeline-hint">
           {d.next_run_on
@@ -148,13 +168,13 @@ export function LiveRuns({ live }) {
           have the worker set up for it.
         </p>
       )}
-      {live &&
-        (confirming === "run" ? (
-          <div role="group" aria-label="Confirm Run now">
-            <p>Move the leads the dry run plans now, to the agents it shows?</p>
+      {live && confirming === "run" && (
+        <div role="group" aria-label="Confirm Run now" className="shuffle-confirm">
+          <p>Move the leads the dry run plans now, to the agents it shows?</p>
+          <div className="shuffle-confirm__buttons">
             <Button type="button" onClick={runNow} disabled={busy}>
               Yes, move them now
-            </Button>{" "}
+            </Button>
             <Button
               type="button"
               variant="secondary"
@@ -164,15 +184,8 @@ export function LiveRuns({ live }) {
               Cancel
             </Button>
           </div>
-        ) : (
-          <Button
-            type="button"
-            onClick={() => setConfirming("run")}
-            disabled={busy}
-          >
-            Run now
-          </Button>
-        ))}
+        </div>
+      )}
       {error && <ErrorBox error={error} />}
       <Table
         columns={[
@@ -196,7 +209,7 @@ export function LiveRuns({ live }) {
             key: "actions",
             label: "Actions",
             render: (r) => (
-              <>
+              <div className="shuffle-row-actions">
                 {r.planned > 0 && (
                   <Button
                     type="button"
@@ -208,31 +221,33 @@ export function LiveRuns({ live }) {
                 )}{" "}
                 {r.can_undo &&
                   (confirming === r.id ? (
-                    <>
+                    <div className="shuffle-undo-confirm">
                       <span className="field-hint">
                         Each lead goes back only if nothing happened on it
                         since (no call, follow-up, visit, deal or note, and
                         its earlier agent can take it); the others stay with
                         the new agent and are listed with why, for you to
                         check.
-                      </span>{" "}
-                      <Button
-                        type="button"
-                        variant="danger"
-                        onClick={() => undo(r.id)}
-                        disabled={busy}
-                      >
-                        Yes, undo this run
-                      </Button>{" "}
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={() => setConfirming(null)}
-                        disabled={busy}
-                      >
-                        Keep
-                      </Button>
-                    </>
+                      </span>
+                      <div className="shuffle-confirm__buttons">
+                        <Button
+                          type="button"
+                          variant="danger"
+                          onClick={() => undo(r.id)}
+                          disabled={busy}
+                        >
+                          Yes, undo this run
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => setConfirming(null)}
+                          disabled={busy}
+                        >
+                          Keep
+                        </Button>
+                      </div>
+                    </div>
                   ) : (
                     <Button
                       type="button"
@@ -243,7 +258,7 @@ export function LiveRuns({ live }) {
                       Undo
                     </Button>
                   ))}
-              </>
+              </div>
             ),
           },
         ]}
@@ -257,7 +272,7 @@ export function LiveRuns({ live }) {
         onPage={setPage}
       />
       {shown && <RunMoves id={shown} />}
-    </section>
+    </ShuffleCard>
   );
 }
 
@@ -270,7 +285,7 @@ function RunMoves({ id }) {
   if (run.isPending) return <Loader />;
   const r = run.data;
   return (
-    <section aria-label="Leads of this run">
+    <section aria-label="Leads of this run" className="shuffle-run-moves">
       <h3>
         Leads of the run of {date(r.created_at)}: {runResult(r)}
       </h3>
@@ -323,7 +338,7 @@ export function ReviewActions({ picked, agents, reasonText, onDone }) {
   const label = (r) =>
     `${r.lead_no ? formatLeadNo(r.lead_no) : "A lead"}${r.name ? ` ${r.name}` : ""}`;
   const results = result && (
-    <section aria-label="Result of the decision" aria-live="polite">
+    <section aria-label="Result of the decision" aria-live="polite" className="shuffle-result">
       <h4>
         {plural(result.done, "lead")} {actionWords[result.action][1]}
         {result.not_done.length
@@ -342,9 +357,11 @@ export function ReviewActions({ picked, agents, reasonText, onDone }) {
           ))}
         </ul>
       )}
-      <Button type="button" variant="secondary" onClick={() => setResult(null)}>
-        Close this report
-      </Button>
+      <div className="shuffle-confirm__buttons">
+        <Button type="button" variant="secondary" onClick={() => setResult(null)}>
+          Close this report
+        </Button>
+      </div>
     </section>
   );
   if (!picked.length) return results || null;
@@ -421,7 +438,7 @@ export function ReviewActions({ picked, agents, reasonText, onDone }) {
   }
   if (confirming)
     return (
-      <section aria-label="Confirm the decision">
+      <section aria-label="Confirm the decision" className="shuffle-confirm is-review">
         <h4>
           {action === "close_lost"
             ? `Close ${plural(picked.length, "lead")} as Lost (${lostReasons[lostReason]})?`
@@ -454,33 +471,39 @@ export function ReviewActions({ picked, agents, reasonText, onDone }) {
         />
         {(action === "keep" || action === "move") && <p>Reason: {reason.trim()}</p>}
         {error && <ErrorBox error={error} />}
-        <Button
-          type="button"
-          variant={action === "close_lost" ? "danger" : undefined}
-          onClick={apply}
-          disabled={busy}
-        >
-          Yes, {actionWords[action][0].toLowerCase()}: {plural(picked.length, "lead")}
-        </Button>{" "}
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => setConfirming(false)}
-          disabled={busy}
-        >
-          Back
-        </Button>
+        <div className="shuffle-confirm__buttons">
+          <Button
+            type="button"
+            variant={action === "close_lost" ? "danger" : undefined}
+            onClick={apply}
+            disabled={busy}
+          >
+            Yes, {actionWords[action][0].toLowerCase()}: {plural(picked.length, "lead")}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setConfirming(false)}
+            disabled={busy}
+          >
+            Back
+          </Button>
+        </div>
       </section>
     );
   return (
     <>
       {results}
       <form
-        className="form-grid"
+        className="shuffle-review-form"
         onSubmit={review}
         aria-label="Decide on the selected leads"
       >
-        <p role="status">{plural(picked.length, "lead")} selected</p>
+        <p role="status" className="shuffle-review-form__count">
+          <ClipboardCheck aria-hidden="true" />
+          {plural(picked.length, "lead")} selected
+        </p>
+        <div className="shuffle-review-form__fields">
         <label>
           Decision
           <select
@@ -571,10 +594,13 @@ export function ReviewActions({ picked, agents, reasonText, onDone }) {
             />
           </label>
         )}
+        </div>
         {error && <ErrorBox error={error} />}
-        <Button type="submit" disabled={busy || !ready}>
-          Review {plural(picked.length, "lead")} before applying
-        </Button>
+        <div className="shuffle-confirm__buttons">
+          <Button type="submit" disabled={busy || !ready}>
+            Review {plural(picked.length, "lead")} before applying
+          </Button>
+        </div>
       </form>
     </>
   );

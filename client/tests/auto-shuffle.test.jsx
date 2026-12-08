@@ -216,9 +216,11 @@ describe("Auto Shuffle (096)", () => {
     expect(screen.getByText("1 receiving agent chosen")).toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Sara Agent" }));
     expect(screen.getByText("2 receiving agents chosen")).toBeInTheDocument();
-    const days = screen.getByLabelText(/Protected pipeline: working days without customer contact/);
+    const days = screen.getByLabelText("Protected pipeline inactivity");
     expect(days).toHaveValue(15);
     expect(days).toHaveAttribute("min", "15");
+    expect(days).toHaveAttribute("max", "60");
+    expect(days).toHaveAccessibleDescription(/Without customer contact.*15–60 working days/);
     await user.clear(days);
     await user.type(days, "20");
     await user.click(screen.getByRole("button", { name: "Save settings" }));
@@ -230,6 +232,28 @@ describe("Auto Shuffle (096)", () => {
     await user.click(screen.getByRole("checkbox", { name: "Ali Agent" }));
     await user.click(screen.getByRole("checkbox", { name: "Sara Agent" }));
     expect(screen.getByText("Every active agent can receive")).toBeInTheDocument();
+  });
+
+  it("shows unsaved changes, and Discard puts the saved values back without saving", async () => {
+    const user = userEvent.setup();
+    open("/leads/auto-shuffle");
+    const form = await screen.findByRole("form", { name: "Auto Shuffle settings" }, { timeout: 8000 });
+    const discard = within(form).getByRole("button", { name: "Discard changes" });
+    expect(within(form).getByText("All changes saved")).toBeInTheDocument();
+    expect(discard).toBeDisabled();
+    // Each agent's box sits in its own row with the name: clicking the name ticks it.
+    await user.click(within(form).getByText("Sara Agent"));
+    expect(within(form).getByRole("checkbox", { name: "Sara Agent" })).toBeChecked();
+    const cooldown = within(form).getByLabelText("Cooldown after a move");
+    expect(cooldown).toHaveAccessibleDescription(/0–720 hours/);
+    await user.clear(cooldown);
+    await user.type(cooldown, "72");
+    expect(within(form).getByText("Unsaved changes")).toBeInTheDocument();
+    await user.click(discard);
+    expect(cooldown).toHaveValue(48);
+    expect(within(form).getByRole("checkbox", { name: "Sara Agent" })).not.toBeChecked();
+    expect(within(form).getByText("All changes saved")).toBeInTheDocument();
+    expect(mocks.api.mock.calls.filter(([, o]) => o?.method === "PUT")).toEqual([]);
   });
 });
 
@@ -350,7 +374,7 @@ describe("Auto Shuffle Live (101)", () => {
     const user = userEvent.setup();
     open("/leads/auto-shuffle");
     const mode = await screen.findByRole("combobox", { name: /Mode/ }, { timeout: 8000 });
-    expect(screen.getByLabelText(/Live: run time each CRM work day/)).toHaveValue("10:00");
+    expect(screen.getByLabelText("Live run time")).toHaveValue("10:00");
     await user.selectOptions(mode, "live");
     const save = screen.getByRole("button", { name: "Save settings" });
     expect(save).toBeDisabled();

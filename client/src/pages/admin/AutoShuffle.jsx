@@ -1,6 +1,20 @@
 import "../../styles/leads.css";
+import "../../styles/auto-shuffle.css";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  CalendarClock,
+  Gauge,
+  LoaderCircle,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+  Shuffle,
+  Timer,
+  TriangleAlert,
+  UsersRound,
+} from "lucide-react";
 import { api } from "../../lib/api";
 import { formatLeadNo } from "../../lib/formatLeadNo";
 import {
@@ -13,6 +27,12 @@ import {
 } from "../../components/common/UI";
 import { ReceivingSection, ReceivingStatus } from "../../components/leads/ReceivingEligibility";
 import { LiveRuns, ReviewActions } from "../../components/leads/AutoShuffleLive";
+import {
+  Callout,
+  ModeBadge,
+  NumberField,
+  ShuffleCard,
+} from "../../components/leads/AutoShuffleUI";
 import { reasonLabels, reviewLabels, ruleLabels } from "../../lib/autoShuffle";
 // Update 096: Smart Auto Shuffle, Shadow Mode only. Administrators set the
 // rules and run a dry run that lists which leads WOULD move, to whom and
@@ -67,40 +87,63 @@ const reviewText = (r) =>
     : typeof r.detail === "number"
       ? ` (${r.detail} agents have called)`
       : "");
-const dayFields = [
-  ["never_worked_days", "Never worked: working days with no saved outcome"],
-  ["interested_days", "Interested: working days without meaningful contact"],
-  ["missed_followup_days", "Missed follow-up: working days after the due date"],
-  ["low_priority_days", "Busy / Number off / No answer: working days"],
+// The settings, grouped as the page shows them. Keys, minimums and maximums
+// are exactly what the server accepts.
+const field = (key, label, hint, unit, min, max) => ({ key, label, hint, unit, min, max });
+const inactivityFields = [
+  field("never_worked_days", "Never worked", "No saved call outcome yet.", "working days", 1, 30),
+  field("interested_days", "Interested", "No meaningful contact since the Interested outcome.", "working days", 1, 30),
+  field("missed_followup_days", "Missed follow-up", "Counted from the follow-up's due date.", "working days", 1, 30),
+  field("low_priority_days", "Busy / Number off / No answer", "Since the latest of the outcomes ticked below.", "working days", 1, 30),
+  field(
+    "protected_inactive_days",
+    "Protected pipeline inactivity",
+    "Without customer contact; then the lead is listed for review, or moved when nothing holds it.",
+    "working days",
+    15,
+    60,
+  ),
 ];
-const protectedField = [
-  "protected_inactive_days",
-  "Protected pipeline: working days without customer contact (then review or a move)",
-  15,
-  60,
+const protectionFields = [
+  field("max_rotations", "Maximum automatic moves per lead", "After this many Auto Shuffle moves, a lead is not moved again.", "moves", 0, 5),
+  field("cooldown_hours", "Cooldown after a move", "A lead Auto Shuffle moved is not moved again within this time.", "hours", 0, 720),
+  field("contact_gap_hours", "Customer contact gap", "Leave out customers anyone spoke to within this time.", "hours", 0, 720),
+  field("max_agents_contacted", "Maximum agents per customer", "Most agents who may call one customer; beyond this the lead goes to review.", "agents", 1, 20),
 ];
-const limitFields = [
-  ["max_rotations", "Most automatic moves per lead", 0, 5],
-  ["cooldown_hours", "Cooldown after a move (hours)", 0, 720],
-  ["daily_cap", "Most leads one agent receives per day (all sources)", 1, 500],
-  ["workload_cap", "Most open leads per receiving agent", 1, 100000],
-  ["uncalled_cap", "Most uncalled leads per receiving agent", 1, 100000],
-  ["agent_daily_shuffle_cap", "Most shuffled leads one agent receives per day", 1, 500],
-  ["total_daily_shuffle_cap", "Most shuffled leads per day, all agents", 1, 5000],
-  ["contact_gap_hours", "Leave out customers anyone spoke to within (hours)", 0, 720],
-  ["max_agents_contacted", "Most agents who may call one customer", 1, 20],
+const capacityFields = [
+  field("workload_cap", "Maximum open leads", "Most open leads a receiving agent may hold.", "leads", 1, 100000),
+  field("uncalled_cap", "Maximum uncalled leads", "Most leads not called yet a receiving agent may hold.", "leads", 1, 100000),
+  field("daily_cap", "Daily receiving limit", "Leads one agent receives per day, from all sources.", "per day", 1, 500),
+  field("agent_daily_shuffle_cap", "Daily Shuffle limit per agent", "Shuffled leads one agent receives per day.", "per day", 1, 500),
+  field("total_daily_shuffle_cap", "Total Shuffle moves per day", "Shuffled leads per day, all agents together.", "per day", 1, 5000),
 ];
 const lowOutcomes = ["Busy", "Number off", "No answer"];
 const editable = [
   "mode",
-  ...dayFields.map(([k]) => k),
-  ...limitFields.map(([k]) => k),
-  protectedField[0],
+  ...[...inactivityFields, ...protectionFields, ...capacityFields].map((f) => f.key),
   "low_priority_outcomes",
   "allow_previous_agents",
   "receivers",
   "run_at",
 ];
+const modeHelp = {
+  off: "Nothing is checked and no lead moves.",
+  shadow: "Dry run only: the page shows which leads would move and why. No lead moves.",
+  live: "Each CRM work day from the run time, the planned leads move within the daily limits. Every run can be undone for 48 hours.",
+};
+// What the form would save, to tell whether anything changed.
+const snapshot = (f) =>
+  JSON.stringify(
+    editable.map((k) =>
+      k === "receivers"
+        ? (f.receivers || []).map((r) => r.agent_id).sort()
+        : k === "low_priority_outcomes"
+          ? [...(f.low_priority_outcomes || [])].sort()
+          : k === "run_at"
+            ? (f.run_at || "10:00").slice(0, 5)
+            : f[k],
+    ),
+  );
 
 export default function AutoShuffle() {
   const settings = useQuery({
@@ -108,24 +151,41 @@ export default function AutoShuffle() {
     queryFn: ({ signal }) => api("/auto-shuffle/settings", { signal }),
   });
   return (
-    <>
-      <div className="page-heading">
-        <div>
+    <div className="auto-shuffle-page">
+      <div className="page-heading shuffle-hero">
+        <div className="shuffle-hero__text">
           <span className="eyebrow">LEAD PIPELINE SAFEGUARDS</span>
           <h1>Auto Shuffle</h1>
-          <p>
-            Shadow Mode: a dry run shows which leads would move to another
-            agent, and why; no lead is moved. Live: each CRM work day from the
-            run time, the leads the dry run plans are moved, within the daily
-            limits, and every run can be undone for 48 hours. Do Not Contact
-            leads are never moved. A protected pipeline lead stays with its
-            agent until it goes the protected working days without customer
-            contact; then it is listed for review, or planned like any other
-            lead when nothing holds it. Auto Assignment and its percentages
-            are not affected.
+          <p className="shuffle-hero__subtitle">Smart Lead Recovery &amp; Distribution</p>
+          <p className="shuffle-hero__lede">
+            Evaluates leads for reassignment based on inactivity, customer
+            protection and receiving-agent eligibility. Do Not Contact leads
+            are never moved, and Auto Assignment is not affected.
           </p>
         </div>
+        {settings.data && <ModeBadge mode={settings.data.mode} />}
       </div>
+      <details className="shuffle-explainer">
+        <summary>How Auto Shuffle works</summary>
+        <ul>
+          <li>
+            Shadow Mode: a dry run shows which leads would move to another
+            agent, and why; no lead is moved.
+          </li>
+          <li>
+            Live: each CRM work day from the run time, the leads the dry run
+            plans are moved, within the daily limits, and every run can be
+            undone for 48 hours.
+          </li>
+          <li>Do Not Contact leads are never moved.</li>
+          <li>
+            A protected pipeline lead stays with its agent until it goes the
+            protected working days without customer contact; then it is listed
+            for review, or planned like any other lead when nothing holds it.
+          </li>
+          <li>Auto Assignment and its percentages are not affected.</li>
+        </ul>
+      </details>
       {settings.error ? (
         <ErrorBox error={settings.error} />
       ) : settings.isPending ? (
@@ -134,9 +194,11 @@ export default function AutoShuffle() {
         <>
           <SettingsForm data={settings.data} />
           {settings.data.mode === "off" ? (
-            <p className="empty">
-              Auto Shuffle is Off. Choose Shadow Mode and save to run a dry run.
-            </p>
+            <ShuffleCard label="Dry run" className="shuffle-off">
+              <p className="shuffle-empty">
+                Auto Shuffle is Off. Choose Shadow Mode and save to run a dry run.
+              </p>
+            </ShuffleCard>
           ) : (
             <Preview live={settings.data.mode === "live"} agents={settings.data.agents} />
           )}
@@ -144,7 +206,7 @@ export default function AutoShuffle() {
           <ReceivingSection className="auto-shuffle-receiving" />
         </>
       )}
-    </>
+    </div>
   );
 }
 
@@ -192,123 +254,237 @@ function SettingsForm({ data }) {
       setBusy(false);
     }
   }
-  const number = (key, label, min, max) => (
-    <label key={key}>
-      {label}
-      <input
-        type="number"
-        min={min}
-        max={max}
-        required
-        value={form[key] ?? ""}
-        onChange={(e) => set(key, Number(e.target.value))}
-        disabled={busy}
-      />
-    </label>
+  // Unsaved changes: the form differs from what was last saved. Discard puts
+  // the saved values back (nothing is sent).
+  const dirty = snapshot(form) !== snapshot(data);
+  function discard() {
+    setForm(data);
+    setConfirm("");
+    setError(null);
+  }
+  const number = (f) => (
+    <NumberField
+      key={f.key}
+      name={f.key}
+      label={f.label}
+      hint={f.hint}
+      unit={f.unit}
+      min={f.min}
+      max={f.max}
+      value={form[f.key]}
+      onChange={(e) => set(f.key, Number(e.target.value))}
+      disabled={busy}
+    />
   );
   return (
-    <form className="form-grid" onSubmit={save} aria-label="Auto Shuffle settings">
-      <label>
-        Mode
-        <select
-          value={form.mode}
-          onChange={(e) => set("mode", e.target.value)}
-          disabled={busy}
-        >
-          <option value="off">Off</option>
-          <option value="shadow">Shadow Mode (dry run, moves nothing)</option>
-          <option value="live">Live (moves leads each working morning)</option>
-        </select>
-      </label>
-      {goingLive && (
-        <div className="pipeline-hint" role="alert">
-          <p>
-            Live moves real leads to other agents each CRM work day from the
-            run time, within the daily limits below. Check the dry run and
-            the limits first. Every run is listed and can be undone for 48
-            hours.
-          </p>
-          <label>
-            Type LIVE to confirm
-            <input value={confirm} onChange={(e) => setConfirm(e.target.value)} disabled={busy} autoComplete="off" />
-          </label>
+    <form className="shuffle-settings" onSubmit={save} aria-label="Auto Shuffle settings">
+      <ShuffleCard
+        title="Mode and schedule"
+        subtitle="Off, Shadow Mode (dry run) or Live, and when Live runs."
+        icon={CalendarClock}
+      >
+        <div className="shuffle-fields">
+          <div className="shuffle-field">
+            <label htmlFor="shuffle-mode">Mode</label>
+            <select
+              id="shuffle-mode"
+              className="shuffle-control"
+              value={form.mode}
+              onChange={(e) => set("mode", e.target.value)}
+              disabled={busy}
+              aria-describedby="shuffle-mode-hint"
+            >
+              <option value="off">Off</option>
+              <option value="shadow">Shadow Mode (dry run, moves nothing)</option>
+              <option value="live">Live (moves leads each working morning)</option>
+            </select>
+            <p id="shuffle-mode-hint" className="shuffle-field__hint">
+              {modeHelp[form.mode]}
+            </p>
+          </div>
+          <div className="shuffle-field">
+            <label htmlFor="shuffle-run-at">Live run time</label>
+            <input
+              id="shuffle-run-at"
+              className="shuffle-control"
+              type="time"
+              min="07:00"
+              max="19:00"
+              required
+              value={(form.run_at || "10:00").slice(0, 5)}
+              onChange={(e) => set("run_at", e.target.value)}
+              disabled={busy}
+              aria-describedby="shuffle-run-at-hint"
+            />
+            <p id="shuffle-run-at-hint" className="shuffle-field__hint">
+              Each CRM work day, Pakistan time.{" "}
+              <span className="shuffle-field__range">07:00–19:00</span>
+            </p>
+          </div>
         </div>
-      )}
-      <label>
-        Live: run time each CRM work day (Pakistan time)
-        <input
-          type="time"
-          min="07:00"
-          max="19:00"
-          required
-          value={(form.run_at || "10:00").slice(0, 5)}
-          onChange={(e) => set("run_at", e.target.value)}
-          disabled={busy}
-        />
-      </label>
-      {dayFields.map(([k, label]) => number(k, label, 1, 30))}
-      <fieldset>
-        <legend>Low-priority outcomes</legend>
-        {lowOutcomes.map((o) => (
-          <label key={o}>
-            <input
-              type="checkbox"
-              checked={form.low_priority_outcomes.includes(o)}
-              onChange={(e) =>
-                set(
-                  "low_priority_outcomes",
-                  e.target.checked
-                    ? [...form.low_priority_outcomes, o]
-                    : form.low_priority_outcomes.filter((x) => x !== o),
-                )
-              }
-              disabled={busy}
-            />{" "}
-            {o}
-          </label>
-        ))}
-      </fieldset>
-      {number(...protectedField)}
-      {limitFields.map(([k, label, min, max]) => number(k, label, min, max))}
-      <label>
-        <input
-          type="checkbox"
-          checked={form.allow_previous_agents}
-          onChange={(e) => set("allow_previous_agents", e.target.checked)}
-          disabled={busy}
-        />{" "}
-        Allow moving a lead back to an agent who had it before
-      </label>
-      <fieldset>
-        <legend>
-          Receiving agents. None ticked: every active agent can receive.
-        </legend>
-        <p className="field-hint">
-          No percentages: each lead goes to the eligible agent with the fewest
-          leads not called yet, then the fewest received today, then the
-          fewest open leads.
-        </p>
-        {form.agents.map((a) => (
-          <label key={a.id}>
-            <input
-              type="checkbox"
-              checked={receives(a.id)}
-              onChange={(e) => setReceives(a.id, e.target.checked)}
-              disabled={busy}
-            />{" "}
-            {a.name}
-          </label>
-        ))}
-        <p className="field-hint" role="status">
-          {receivers.length
-            ? `${receivers.length} receiving agent${receivers.length === 1 ? "" : "s"} chosen`
-            : "Every active agent can receive"}
-        </p>
-      </fieldset>
+        {goingLive && (
+          <Callout tone="warning" icon={TriangleAlert} role="alert" className="shuffle-live-confirm">
+            <p>
+              Live moves real leads to other agents each CRM work day from the
+              run time, within the daily limits below. Check the dry run and
+              the limits first. Every run is listed and can be undone for 48
+              hours.
+            </p>
+            <div className="shuffle-field">
+              <label htmlFor="shuffle-live-confirm">Type LIVE to confirm</label>
+              <input
+                id="shuffle-live-confirm"
+                className="shuffle-control"
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                disabled={busy}
+                autoComplete="off"
+              />
+            </div>
+          </Callout>
+        )}
+      </ShuffleCard>
+
+      <ShuffleCard
+        title="Lead Inactivity Rules"
+        subtitle="How long a lead may go without the right kind of work before Auto Shuffle considers it."
+        icon={Timer}
+      >
+        <div className="shuffle-fields">
+          {inactivityFields.slice(0, 3).map(number)}
+          {number(inactivityFields[4])}
+          <div className="shuffle-field-group">
+            {number(inactivityFields[3])}
+            <fieldset className="shuffle-chips">
+              <legend>Low-priority outcomes</legend>
+              {lowOutcomes.map((o) => (
+                <label key={o} className="shuffle-chip">
+                  <input
+                    type="checkbox"
+                    checked={form.low_priority_outcomes.includes(o)}
+                    onChange={(e) =>
+                      set(
+                        "low_priority_outcomes",
+                        e.target.checked
+                          ? [...form.low_priority_outcomes, o]
+                          : form.low_priority_outcomes.filter((x) => x !== o),
+                      )
+                    }
+                    disabled={busy}
+                  />
+                  <span>{o}</span>
+                </label>
+              ))}
+            </fieldset>
+          </div>
+        </div>
+      </ShuffleCard>
+
+      <ShuffleCard
+        title="Lead Protection and Safety"
+        subtitle="Limits that keep customers from being passed around too often."
+        icon={ShieldCheck}
+      >
+        <div className="shuffle-fields">{protectionFields.map(number)}</div>
+        <label className="shuffle-switch">
+          <input
+            type="checkbox"
+            checked={form.allow_previous_agents}
+            onChange={(e) => set("allow_previous_agents", e.target.checked)}
+            disabled={busy}
+            aria-describedby="shuffle-previous-hint"
+          />
+          <span className="shuffle-switch__text">
+            <span className="shuffle-switch__label">
+              Allow moving a lead back to an agent who had it before
+            </span>
+            <span id="shuffle-previous-hint" className="shuffle-field__hint">
+              When off, a lead never goes back to an agent who already had it.
+            </span>
+          </span>
+        </label>
+      </ShuffleCard>
+
+      <ShuffleCard
+        title="Receiving Capacity"
+        subtitle="An agent at any of these limits receives no shuffled lead until below it again."
+        icon={Gauge}
+      >
+        <div className="shuffle-fields">{capacityFields.map(number)}</div>
+      </ShuffleCard>
+
+      <ShuffleCard
+        title="Receiving Agents"
+        subtitle="Select the agents eligible to receive shuffled leads."
+        icon={UsersRound}
+        aside={
+          <span className="shuffle-count-pill">
+            {receivers.length ? `${receivers.length} selected` : "All active agents"}
+          </span>
+        }
+      >
+        <fieldset className="shuffle-agents">
+          <legend className="visually-hidden">
+            Receiving agents. None ticked: every active agent can receive.
+          </legend>
+          <Callout tone={receivers.length ? "neutral" : "info"} icon={Shuffle}>
+            <p>
+              {receivers.length
+                ? "Only the selected agents can receive. Each still has to pass the receiving checks (recent work, leave and the limits above)."
+                : "None selected: every active agent can receive, if they pass the receiving checks (recent work, leave and the limits above). The dry run's Can receive column shows who passes today."}
+            </p>
+            <p className="shuffle-callout__aside">
+              No percentages: each lead goes to the eligible agent with the
+              fewest leads not called yet, then the fewest received today,
+              then the fewest open leads.
+            </p>
+          </Callout>
+          <div className="shuffle-agent-grid">
+            {form.agents.map((a) => (
+              <label key={a.id} className="shuffle-agent">
+                <input
+                  type="checkbox"
+                  checked={receives(a.id)}
+                  onChange={(e) => setReceives(a.id, e.target.checked)}
+                  disabled={busy}
+                />
+                <span className="shuffle-agent__name">{a.name}</span>
+              </label>
+            ))}
+          </div>
+          <p className="shuffle-agents__status" role="status">
+            {receivers.length
+              ? `${receivers.length} receiving agent${receivers.length === 1 ? "" : "s"} chosen`
+              : "Every active agent can receive"}
+          </p>
+        </fieldset>
+      </ShuffleCard>
+
       {error && <ErrorBox error={error} />}
-      <Button type="submit" disabled={busy || (goingLive && confirm.trim() !== "LIVE")}>
-        Save settings
-      </Button>
+      <div className="shuffle-actions">
+        <p className={`shuffle-actions__state${dirty ? " is-dirty" : ""}`} aria-live="polite">
+          {busy ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}
+        </p>
+        <div className="shuffle-actions__buttons">
+          <Button type="button" variant="secondary" onClick={discard} disabled={busy || !dirty}>
+            <RotateCcw aria-hidden="true" />
+            Discard changes
+          </Button>
+          <Button
+            type="submit"
+            className="shuffle-save"
+            disabled={busy || (goingLive && confirm.trim() !== "LIVE")}
+            aria-busy={busy || undefined}
+          >
+            {busy ? (
+              <LoaderCircle className="shuffle-spin" aria-hidden="true" />
+            ) : (
+              <Save aria-hidden="true" />
+            )}
+            Save settings
+          </Button>
+        </div>
+      </div>
     </form>
   );
 }
@@ -342,7 +518,12 @@ function Preview({ live, agents }) {
     placeholderData: (previous) => previous,
   });
   if (query.error) return <ErrorBox error={query.error} />;
-  if (query.isPending) return <Loader />;
+  if (query.isPending)
+    return (
+      <ShuffleCard label="Shadow Mode preview" title="Dry run" icon={Shuffle}>
+        <Loader />
+      </ShuffleCard>
+    );
   const p = query.data;
   const withId = (list) => list.map((x) => ({ ...x, id: x.lead_id }));
   const lead = {
@@ -358,13 +539,33 @@ function Preview({ live, agents }) {
       (r.detail === "attempted" ? " · tried, no answer" : ""),
   };
   const from = { key: "from", label: "Current agent", render: (r) => r.from?.name };
+  const subhead = (title, n) => (
+    <div className="shuffle-subhead">
+      <h3>{title}</h3>
+      {n !== undefined && <span className="shuffle-count-pill">{n}</span>}
+    </div>
+  );
   return (
-    <section aria-label="Shadow Mode preview">
-      <h2>{live ? "Next run's plan (dry run) — not moved yet" : "Dry run — no lead has been moved"}</h2>
-      <Button type="button" onClick={() => query.refetch()} disabled={query.isFetching}>
-        Run dry run again
-      </Button>
-      <div className="pipeline-stats" role="group" aria-label="Dry run totals">
+    <ShuffleCard
+      label="Shadow Mode preview"
+      className="shuffle-preview"
+      title={live ? "Next run's plan (dry run) — not moved yet" : "Dry run — no lead has been moved"}
+      subtitle="Which leads would move, to whom and why, and which are left out or need review."
+      icon={Shuffle}
+      aria-busy={query.isFetching || undefined}
+      aside={
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => query.refetch()}
+          disabled={query.isFetching}
+        >
+          <RefreshCw className={query.isFetching ? "shuffle-spin" : undefined} aria-hidden="true" />
+          Run dry run again
+        </Button>
+      }
+    >
+      <div className="pipeline-stats shuffle-stats is-totals" role="group" aria-label="Dry run totals">
         <div className="pipeline-stat">
           <span>Leads checked</span>
           <b>{p.totals.scanned}</b>
@@ -390,16 +591,16 @@ function Preview({ live, agents }) {
           <b>{p.totals.for_review ?? 0}</b>
         </div>
       </div>
-      <h3>By rule</h3>
-      <div className="pipeline-stats" role="group" aria-label="By rule">
+      {subhead("By rule")}
+      <div className="pipeline-stats shuffle-stats" role="group" aria-label="By rule">
         {count(p.rule_counts, ruleLabels)}
       </div>
-      <h3>Why leads are left out</h3>
-      <div className="pipeline-stats" role="group" aria-label="Left out reasons">
+      {subhead("Why leads are left out")}
+      <div className="pipeline-stats shuffle-stats" role="group" aria-label="Left out reasons">
         {count(p.exclusion_counts, reasonLabels)}
       </div>
       {Object.keys(p.totals.review || {}).length > 0 && (
-        <p className="field-hint">
+        <p className="field-hint shuffle-note">
           Not shuffled, for review instead:{" "}
           {Object.entries(p.totals.review)
             .map(([o, n]) => `${reviewLabels[o] || o} ${n}`)
@@ -407,7 +608,7 @@ function Preview({ live, agents }) {
           .
         </p>
       )}
-      <h3>Projected distribution</h3>
+      {subhead("Projected distribution")}
       <Table
         columns={[
           { key: "name", label: "Agent" },
@@ -432,7 +633,7 @@ function Preview({ live, agents }) {
         rows={p.distribution.map((d) => ({ ...d, id: d.agent_id }))}
         empty="No active agents."
       />
-      <h3>Leads that would move</h3>
+      {subhead("Leads that would move", p.totals.would_move)}
       <Table
         columns={[
           lead,
@@ -457,7 +658,7 @@ function Preview({ live, agents }) {
         limit={pageSize}
         onPage={(move) => setPages((x) => ({ ...x, move }))}
       />
-      <h3>Leads left out</h3>
+      {subhead("Leads left out", p.totals.excluded)}
       <Table
         columns={[
           lead,
@@ -474,7 +675,7 @@ function Preview({ live, agents }) {
         limit={pageSize}
         onPage={(excluded) => setPages((x) => ({ ...x, excluded }))}
       />
-      <h3>For administrators' review (never moved automatically)</h3>
+      {subhead("For administrators' review (never moved automatically)", p.totals.for_review ?? 0)}
       <p className="field-hint">
         Tick leads to close them as Lost, keep them with their agent for a
         while, or move them to an agent you choose.
@@ -525,16 +726,18 @@ function Preview({ live, agents }) {
       />
       {p.protected && (
         <>
+          <div className="shuffle-subhead">
           <h3>
             Protected pipeline: {p.protected.after_days} working days without
             customer contact
           </h3>
+          </div>
           <p className="field-hint">
             Counted from the latest answered call (by the agent or an
             administrator) or completed visit; notes and unanswered calls do not
             count. Approaching from {p.protected.approaching_from} working days.
           </p>
-          <div className="pipeline-stats" role="group" aria-label="Protected pipeline">
+          <div className="pipeline-stats shuffle-stats" role="group" aria-label="Protected pipeline">
             {count(p.protected.states, protectedLabels)}
           </div>
           <Table
@@ -556,6 +759,6 @@ function Preview({ live, agents }) {
           />
         </>
       )}
-    </section>
+    </ShuffleCard>
   );
 }
