@@ -92,7 +92,7 @@ beforeEach(async () => {
 });
 
 describe("Auto Shuffle settings (096)", () => {
-  it("are for administrators, have safe defaults and offer no live mode", async () => {
+  it("are for administrators, have safe defaults and refuse Live unless LIVE is typed (101)", async () => {
     await api("get", "/auto-shuffle/settings", ali).expect(403);
     await api("get", "/auto-shuffle/preview", ali).expect(403);
     const s = (await api("get", "/auto-shuffle/settings").expect(200)).body;
@@ -104,7 +104,7 @@ describe("Auto Shuffle settings (096)", () => {
     await api("put", "/auto-shuffle/settings").send({ mode: "live" }).expect(400);
     await expect(
       t.pg.query("select shuffle_settings_save($1,'{\"mode\":\"live\"}'::jsonb)", [admin]),
-    ).rejects.toThrow(/Live transfers are not available/);
+    ).rejects.toThrow(/^Choose Live by typing LIVE/);
   });
 
   it("checks receiving agents and records every change", async () => {
