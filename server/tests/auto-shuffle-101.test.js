@@ -677,7 +677,7 @@ describe("Safety: Undo (101)", () => {
     ]);
     await api("post", `/leads/${ids.dnc}/do-not-contact`, to.dnc).send({ reason: "Asked us to stop calling" }).expect(201);
     await t.pg.query(
-      "insert into attendance_leave_requests(user_id,leave_type,start_date,end_date,reason,status,reviewer_id,reviewed_at) values($1,'casual',current_date,current_date,'Family event','approved',$2,now())",
+      "insert into attendance_leave_requests(user_id,leave_type,start_date,end_date,reason,status,reviewer_id,reviewed_at) values($1,'casual',(now() at time zone 'Asia/Karachi')::date,(now() at time zone 'Asia/Karachi')::date,'Family event','approved',$2,now())",
       [ali, admin],
     );
     const undo = (await api("post", `/auto-shuffle/runs/${run}/undo`).expect(200)).body;
