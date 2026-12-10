@@ -41,6 +41,8 @@ export const shuffleSettings = z
     total_daily_shuffle_cap: z.number().int().min(1).max(5000),
     protected_inactive_days: z.number().int().min(15).max(60),
     receivers: z.array(z.object({ agent_id: uuid }).strict()).max(200),
+    // Update 102: agents Auto Shuffle leaves alone.
+    excluded_agents: z.array(z.object({ agent_id: uuid }).strict()).max(200),
   })
   .partial()
   .strict();

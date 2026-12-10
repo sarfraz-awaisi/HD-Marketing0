@@ -257,6 +257,61 @@ describe("Auto Shuffle (096)", () => {
   });
 });
 
+describe("Exclude agents (102)", () => {
+  it("excludes an agent, which also takes them off the receiving agents, and saves both", async () => {
+    current = settings({ receivers: [{ agent_id: ali.id }], excluded_agents: [] });
+    const user = userEvent.setup();
+    open("/leads/auto-shuffle");
+    const alone = await screen.findByRole("group", { name: /^Exclude agents/ }, { timeout: 8000 });
+    const receiving = screen.getByRole("group", { name: /^Receiving agents/ });
+    expect(within(alone).getByText("Auto Shuffle checks every agent's leads")).toBeInTheDocument();
+    expect(within(receiving).getByRole("checkbox", { name: "Ali Agent" })).toBeChecked();
+
+    await user.click(within(alone).getByRole("checkbox", { name: "Ali Agent" }));
+    expect(within(alone).getByText("1 agent excluded")).toBeInTheDocument();
+    const aliReceives = within(receiving).getByRole("checkbox", { name: /^Ali Agent/ });
+    expect(aliReceives).not.toBeChecked();
+    expect(aliReceives).toBeDisabled();
+    expect(within(receiving).getByText("Excluded", { exact: true })).toBeInTheDocument();
+    expect(within(receiving).getByText("Every active agent can receive, except excluded agents")).toBeInTheDocument();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+    const put = mocks.api.mock.calls.filter(([, o]) => o?.method === "PUT").at(-1)[1].body;
+    expect(put.excluded_agents).toEqual([{ agent_id: ali.id }]);
+    expect(put.receivers).toEqual([]);
+    expect(await screen.findByText("Auto Shuffle settings saved.")).toBeInTheDocument();
+
+    // Untick: Ali can be chosen to receive again.
+    await user.click(within(alone).getByRole("checkbox", { name: "Ali Agent" }));
+    expect(within(receiving).getByRole("checkbox", { name: "Ali Agent" })).toBeEnabled();
+  });
+
+  it("is not offered, and not sent, before the CRM has update 102", async () => {
+    const user = userEvent.setup();
+    open("/leads/auto-shuffle");
+    await screen.findByRole("form", { name: "Auto Shuffle settings" }, { timeout: 8000 });
+    expect(screen.queryByRole("group", { name: /^Exclude agents/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Sara Agent" }));
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+    const put = mocks.api.mock.calls.filter(([, o]) => o?.method === "PUT").at(-1)[1].body;
+    expect(put).not.toHaveProperty("excluded_agents");
+  });
+
+  it("shows how many leads the dry run did not check", async () => {
+    current = settings({ excluded_agents: [{ agent_id: ali.id }] });
+    mocks.api.mockImplementation(async (path) => {
+      if (path === "/auto-shuffle/settings") return current;
+      if (path.startsWith("/auto-shuffle/preview?"))
+        return { ...preview, totals: { ...preview.totals, left_alone: 7 } };
+      return { data: [], count: 0, runs: [], total: 0 };
+    });
+    open("/leads/auto-shuffle");
+    const totals = await screen.findByRole("group", { name: "Dry run totals" }, { timeout: 8000 });
+    expect(within(totals).getByText("Not checked: excluded agents' leads").nextSibling).toHaveTextContent("7");
+  });
+});
+
 describe("Do Not Contact records of a former employee (096)", () => {
   it("are moved only with an active agent, a reason and TRANSFER", async () => {
     const user = userEvent.setup();

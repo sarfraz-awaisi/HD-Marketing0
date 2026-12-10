@@ -520,6 +520,14 @@
   cursor: not-allowed;
   opacity: 0.65;
 }
+/* Update 102: an agent left alone, shown in the receiving agents. */
+.auto-shuffle-page .shuffle-agent__note {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-xs, 0.75rem);
+  font-weight: 500;
+  color: var(--ink-3);
+}
 .auto-shuffle-page .shuffle-agents__status {
   margin: 0;
   font-size: var(--text-sm);

@@ -13,6 +13,7 @@ import {
   Shuffle,
   Timer,
   TriangleAlert,
+  UserX,
   UsersRound,
 } from "lucide-react";
 import { api } from "../../lib/api";
@@ -124,6 +125,7 @@ const editable = [
   "low_priority_outcomes",
   "allow_previous_agents",
   "receivers",
+  "excluded_agents",
   "run_at",
 ];
 const modeHelp = {
@@ -135,8 +137,8 @@ const modeHelp = {
 const snapshot = (f) =>
   JSON.stringify(
     editable.map((k) =>
-      k === "receivers"
-        ? (f.receivers || []).map((r) => r.agent_id).sort()
+      k === "receivers" || k === "excluded_agents"
+        ? (f[k] || []).map((r) => r.agent_id).sort()
         : k === "low_priority_outcomes"
           ? [...(f.low_priority_outcomes || [])].sort()
           : k === "run_at"
@@ -230,6 +232,22 @@ function SettingsForm({ data }) {
         ? [...receivers.filter((r) => r.agent_id !== id), { agent_id: id }]
         : receivers.filter((r) => r.agent_id !== id),
     );
+  // Update 102: agents excluded from Auto Shuffle (only once the CRM has it).
+  // Excluding an agent also takes them off the receiving agents.
+  const supportsAlone = Array.isArray(data.excluded_agents);
+  const alone = form.excluded_agents || [];
+  const leftAlone = (id) => alone.some((r) => r.agent_id === id);
+  const setLeftAlone = (id, on) =>
+    setForm((f) => {
+      const list = (f.excluded_agents || []).filter((r) => r.agent_id !== id);
+      return on
+        ? {
+            ...f,
+            excluded_agents: [...list, { agent_id: id }],
+            receivers: (f.receivers || []).filter((r) => r.agent_id !== id),
+          }
+        : { ...f, excluded_agents: list };
+    });
   async function save(e) {
     e.preventDefault();
     setBusy(true);
@@ -237,6 +255,8 @@ function SettingsForm({ data }) {
     try {
       const body = Object.fromEntries(editable.map((k) => [k, form[k]]));
       body.receivers = receivers.map((r) => ({ agent_id: r.agent_id }));
+      if (supportsAlone) body.excluded_agents = alone.map((r) => ({ agent_id: r.agent_id }));
+      else delete body.excluded_agents;
       body.run_at = (form.run_at || "10:00").slice(0, 5);
       if (goingLive) body.confirm = confirm.trim();
       const saved = await api("/auto-shuffle/settings", {
@@ -441,24 +461,75 @@ function SettingsForm({ data }) {
           </Callout>
           <div className="shuffle-agent-grid">
             {form.agents.map((a) => (
-              <label key={a.id} className="shuffle-agent">
+              <label key={a.id} className={`shuffle-agent${leftAlone(a.id) ? " is-left-alone" : ""}`}>
                 <input
                   type="checkbox"
                   checked={receives(a.id)}
                   onChange={(e) => setReceives(a.id, e.target.checked)}
-                  disabled={busy}
+                  disabled={busy || leftAlone(a.id)}
                 />
-                <span className="shuffle-agent__name">{a.name}</span>
+                <span className="shuffle-agent__name">
+                  {a.name}
+                  {leftAlone(a.id) && <span className="shuffle-agent__note">Excluded</span>}
+                </span>
               </label>
             ))}
           </div>
           <p className="shuffle-agents__status" role="status">
             {receivers.length
               ? `${receivers.length} receiving agent${receivers.length === 1 ? "" : "s"} chosen`
-              : "Every active agent can receive"}
+              : alone.length
+                ? "Every active agent can receive, except excluded agents"
+                : "Every active agent can receive"}
           </p>
         </fieldset>
       </ShuffleCard>
+
+      {supportsAlone && (
+        <ShuffleCard
+          title="Exclude Agents"
+          subtitle="Auto Shuffle rules never apply to these agents' leads, and they receive no shuffled leads."
+          icon={UserX}
+          aside={
+            <span className="shuffle-count-pill">{alone.length ? `${alone.length} excluded` : "None"}</span>
+          }
+        >
+          <fieldset className="shuffle-agents">
+            <legend className="visually-hidden">
+              Exclude agents. None ticked: Auto Shuffle checks every agent's leads.
+            </legend>
+            <Callout tone={alone.length ? "warning" : "neutral"} icon={UserX}>
+              <p>
+                No Auto Shuffle rule applies to an excluded agent's leads: they are
+                not checked, moved or listed for review, and an excluded agent
+                receives no shuffled lead. Undo can still give back a lead an earlier
+                run moved away from them.
+              </p>
+              <p className="shuffle-callout__aside">
+                Auto Assignment, and moves made by administrators or Team Leads, are not affected.
+              </p>
+            </Callout>
+            <div className="shuffle-agent-grid">
+              {form.agents.map((a) => (
+                <label key={a.id} className="shuffle-agent">
+                  <input
+                    type="checkbox"
+                    checked={leftAlone(a.id)}
+                    onChange={(e) => setLeftAlone(a.id, e.target.checked)}
+                    disabled={busy}
+                  />
+                  <span className="shuffle-agent__name">{a.name}</span>
+                </label>
+              ))}
+            </div>
+            <p className="shuffle-agents__status" role="status">
+              {alone.length
+                ? `${alone.length} agent${alone.length === 1 ? "" : "s"} excluded`
+                : "Auto Shuffle checks every agent's leads"}
+            </p>
+          </fieldset>
+        </ShuffleCard>
+      )}
 
       {error && <ErrorBox error={error} />}
       <div className="shuffle-actions">
@@ -590,6 +661,12 @@ function Preview({ live, agents }) {
           <span>For administrators' review</span>
           <b>{p.totals.for_review ?? 0}</b>
         </div>
+        {p.totals.left_alone > 0 && (
+          <div className="pipeline-stat">
+            <span>Not checked: excluded agents' leads</span>
+            <b>{p.totals.left_alone}</b>
+          </div>
+        )}
       </div>
       {subhead("By rule")}
       <div className="pipeline-stats shuffle-stats" role="group" aria-label="By rule">
