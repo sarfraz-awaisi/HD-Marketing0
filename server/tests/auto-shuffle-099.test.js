@@ -201,7 +201,9 @@ describe("Workload-aware receivers (099)", () => {
     expect((await preview()).would_move).toEqual(p.would_move);
   }, 60000);
 
-  it("never offers leads to an agent who works only on Sundays", async () => {
+  // Update 103 (owner, 2026-12-12): a receiver's own schedule no longer
+  // stops Auto Shuffle; on a run day every ticked receiver can get leads.
+  it("still offers leads to an agent who works only on Sundays (update 103)", async () => {
     const id = await lead("Never worked");
     await age(id, 10);
     await t.pg.query(
@@ -209,14 +211,15 @@ describe("Workload-aware receivers (099)", () => {
         " values($1,current_date-30,false,'Sundays only','10:00','18:00','{7}',15,$2,'Weekend agent test')",
       [sara, admin],
     );
+    await t.pg.exec(`update crm_private.shuffle_settings set receivers='[{"agent_id":"${sara}"}]' where id`);
     // Whatever today is: either today (a CRM work day here) or the next work day is not a Sunday.
     const p = await preview();
     expect(p.distribution.find((d) => d.agent_id === sara).day_off).toBe(true);
-    expect(byId(p.would_move)[id].to.id).toBe(omar);
-    expect(p.would_move.some((m) => m.to.id === sara)).toBe(false);
+    expect(byId(p.would_move)[id].to.id).toBe(sara);
+    expect(p.for_review.some((r) => r.lead_id === id)).toBe(false);
   }, 60000);
 
-  it("skips a receiver whose own schedule has the next work day off", async () => {
+  it("no longer skips a receiver whose own schedule has the next work day off (update 103)", async () => {
     const id = await lead("Never worked");
     await age(id, 10);
     const next = (await t.one("select extract(isodow from (now() at time zone 'Asia/Karachi')::date+1)::int d")).d;
@@ -226,12 +229,11 @@ describe("Workload-aware receivers (099)", () => {
         " values($1,current_date-30,false,'Own days','10:00','18:00',$2,15,$3,'Weekly day off test')",
       [sara, days, admin],
     );
-    let p = await preview();
-    expect(p.distribution.find((d) => d.agent_id === sara)).toMatchObject({ day_off: true, on_leave: false });
-    expect(byId(p.would_move)[id].to.id).toBe(omar);
     await t.pg.exec(`update crm_private.shuffle_settings set receivers='[{"agent_id":"${sara}"}]' where id`);
-    p = await preview();
-    expect(byId(p.for_review)[id]).toMatchObject({ reason: "no_safe_receiver", detail: ["day_off"] });
+    const p = await preview();
+    expect(p.distribution.find((d) => d.agent_id === sara)).toMatchObject({ day_off: true, on_leave: false });
+    expect(byId(p.would_move)[id].to.id).toBe(sara);
+    expect(p.for_review.some((r) => r.lead_id === id)).toBe(false);
   }, 60000);
 });
 

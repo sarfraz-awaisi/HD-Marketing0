@@ -154,7 +154,9 @@ describe("Auto Shuffle (096)", () => {
     expect(screen.getByText(/Customer Five/).closest("tr")).toHaveTextContent(
       "Protected pipeline: No safe receiving agent (team members only, day off)",
     );
-    expect(screen.getByRole("cell", { name: "Day off" })).toBeInTheDocument();
+    // Update 103: only approved leave shows; a receiver's own day off no longer counts.
+    expect(screen.getByRole("columnheader", { name: "On leave (today or next work day)" })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: "Day off" })).not.toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: /Protected pipeline: 15 working days without customer contact/ }),
     ).toBeInTheDocument();
@@ -175,15 +177,14 @@ describe("Auto Shuffle (096)", () => {
     expect(mocks.api.mock.calls.filter(([, o]) => o?.method && o.method !== "GET")).toEqual([]);
   });
 
-  it("shows whether each receiving agent can receive now, and why not (update 100)", async () => {
+  it("no longer shows receiving eligibility on the Auto Shuffle page (update 103)", async () => {
+    // Even when the dry run still reports update 100's eligibility, Auto
+    // Shuffle does not use it: no Can receive column, no eligibility list.
     const withPolicy = {
       ...preview,
       distribution: [
-        { ...preview.distribution[0], eligible: false, reasons: ["inactive", "not_recent"] },
-        { ...preview.distribution[1], eligible: true, reasons: [] },
-      ],
-      for_review: [
-        { lead_id: "l7", lead_no: 17, name: "Customer Seven", reason: "no_safe_receiver", detail: ["not_eligible"], working_days: 4, from: ali },
+        { ...preview.distribution[0], eligible: false, reasons: ["inactive", "not_recent"], day_off: true },
+        { ...preview.distribution[1], eligible: true, reasons: [], on_leave: true },
       ],
     };
     const base = mocks.api.getMockImplementation();
@@ -192,16 +193,16 @@ describe("Auto Shuffle (096)", () => {
     );
     open("/leads/auto-shuffle");
     await screen.findByText(/Dry run — no lead has been moved/, undefined, { timeout: 8000 });
-    expect(screen.getByRole("columnheader", { name: "Can receive" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Can receive" })).not.toBeInTheDocument();
     const aliRow = screen.getAllByRole("row").find((r) => r.textContent.startsWith("Ali Agent0"));
-    expect(within(aliRow).getByText("Not now")).toBeInTheDocument();
-    expect(within(aliRow).getByText("Not enough saved call outcomes on recent working days")).toBeInTheDocument();
+    expect(within(aliRow).queryByText("Not now")).not.toBeInTheDocument();
+    expect(within(aliRow).getByRole("cell", { name: "No" })).toBeInTheDocument();
     const saraRow = screen.getAllByRole("row").find((r) => r.textContent.startsWith("Sara Agent1"));
-    expect(within(saraRow).getByText("Can receive")).toBeInTheDocument();
-    expect(screen.getByText(/Customer Seven/).closest("tr")).toHaveTextContent(
-      "No safe receiving agent (not working recently or held)",
-    );
-    // The eligibility list loads only when opened.
+    expect(within(saraRow).getByRole("cell", { name: "Leave" })).toBeInTheDocument();
+    expect(screen.queryByText("Receiving eligibility and exceptions")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/can receive, on the run days, whatever their own shift or day off\. Approved leave and the limits above still apply\./),
+    ).toBeInTheDocument();
     expect(mocks.api.mock.calls.some(([p]) => p === "/leads/receiving")).toBe(false);
   });
 
@@ -309,6 +310,59 @@ describe("Exclude agents (102)", () => {
     open("/leads/auto-shuffle");
     const totals = await screen.findByRole("group", { name: "Dry run totals" }, { timeout: 8000 });
     expect(within(totals).getByText("Not checked: excluded agents' leads").nextSibling).toHaveTextContent("7");
+  });
+});
+
+describe("Run days (103)", () => {
+  it("chooses the days Auto Shuffle runs, the CRM's days off included, and saves them", async () => {
+    current = settings({ run_days: [1, 2, 3, 4, 5, 6] });
+    const user = userEvent.setup();
+    open("/leads/auto-shuffle");
+    const days = await screen.findByRole("group", { name: "Run days" }, { timeout: 8000 });
+    expect(within(days).getByText(/even when the CRM is closed that day/)).toBeInTheDocument();
+    expect(within(days).getByText(/only approved leave stops them/)).toBeInTheDocument();
+    expect(within(days).queryByText(/CRM day off/)).not.toBeInTheDocument();
+    expect(within(days).getByRole("checkbox", { name: "Sunday" })).not.toBeChecked();
+    expect(within(days).getByRole("status")).toHaveTextContent(
+      "Runs on Monday, Tuesday, Wednesday, Thursday, Friday, Saturday",
+    );
+    await user.click(within(days).getByRole("checkbox", { name: "Saturday" }));
+    await user.click(within(days).getByRole("checkbox", { name: "Sunday" }));
+    expect(within(days).getByRole("status")).toHaveTextContent(
+      "Runs on Monday, Tuesday, Wednesday, Thursday, Friday, Sunday",
+    );
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+    const put = mocks.api.mock.calls.filter(([, o]) => o?.method === "PUT").at(-1)[1].body;
+    expect(put.run_days).toEqual([1, 2, 3, 4, 5, 7]);
+    expect(await screen.findByText("Auto Shuffle settings saved.")).toBeInTheDocument();
+  });
+
+  it("keeps one day at least, and runs on a day the CRM is closed", async () => {
+    current = settings({ run_days: [7] });
+    open("/leads/auto-shuffle");
+    const days = await screen.findByRole("group", { name: "Run days" }, { timeout: 8000 });
+    expect(within(days).getByRole("checkbox", { name: "Sunday" })).toBeDisabled();
+    expect(within(days).getByRole("checkbox", { name: "Monday" })).toBeEnabled();
+    expect(within(days).getByRole("status")).toHaveTextContent(/^Runs on Sunday$/);
+  });
+
+  it("says when every day is chosen", async () => {
+    current = settings({ run_days: [1, 2, 3, 4, 5, 6, 7] });
+    open("/leads/auto-shuffle");
+    const days = await screen.findByRole("group", { name: "Run days" }, { timeout: 8000 });
+    expect(within(days).getByRole("status")).toHaveTextContent(/^Runs every day$/);
+  });
+
+  it("is not offered, and not sent, before the CRM has update 103", async () => {
+    const user = userEvent.setup();
+    open("/leads/auto-shuffle");
+    await screen.findByRole("form", { name: "Auto Shuffle settings" }, { timeout: 8000 });
+    expect(screen.queryByRole("group", { name: "Run days" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Sara Agent" }));
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+    const put = mocks.api.mock.calls.filter(([, o]) => o?.method === "PUT").at(-1)[1].body;
+    expect(put).not.toHaveProperty("run_days");
   });
 });
 
@@ -451,7 +505,7 @@ describe("Auto Shuffle Live (101)", () => {
       await screen.findByText(/Next automatic run: Thu,? 10 Dec from 10:00 \(Pakistan time; started by 12:00 at the latest/, undefined, {
         timeout: 8000,
       }),
-    ).toHaveTextContent("Run now works on CRM work days until 16:00");
+    ).toHaveTextContent("Run now works on the run days, until 16:00");
     expect(screen.getByText(/not running the Auto Shuffle job/)).toHaveAttribute("role", "alert");
     const row = screen.getByText("Moved 1 of 2 planned · 1 skipped").closest("tr");
     expect(row).toHaveTextContent("Scheduled");

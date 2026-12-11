@@ -1,8 +1,9 @@
 import { runShuffle, shuffleRpc } from "../services/autoShuffle.js";
 // Update 101: Auto Shuffle Live. Runs only when JOBS_ENABLED names
 // autoShuffleLeads. Every tick asks the database, which decides: nothing
-// unless the mode is Live, it is a CRM work day, the run's window is open
-// (from the run time for two hours, before the first-call cutoff) and
+// unless the mode is Live, it is one of the run days (update 103: chosen on
+// the Auto Shuffle page, the CRM's days off included), the run's window is
+// open (from the run time for two hours, before the first-call cutoff) and
 // today's run is not done. Then it moves what the dry run plans, as the
 // administrator who saved the settings. A run that stops with an error is
 // recorded for administrators (shuffle_run_failed) and tried again on the

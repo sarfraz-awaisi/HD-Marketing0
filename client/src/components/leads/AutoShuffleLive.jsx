@@ -141,9 +141,9 @@ export function LiveRuns({ live }) {
         <p className="pipeline-hint">
           {d.next_run_on
             ? `Next automatic run: ${day(d.next_run_on)} from ${d.run_at} (Pakistan time; started by ${d.run_until} at the latest, or recorded as missed), within the daily limits.`
-            : "No CRM work day in the next month: no automatic run is planned."}{" "}
+            : "No run day in the next month: no automatic run is planned."}{" "}
           {d.run_now_until &&
-            `Run now works on CRM work days until ${d.run_now_until}, so the receiving agents can make the first calls the same day.`}
+            `Run now works on the run days, until ${d.run_now_until}, so the receiving agents can make the first calls the same day.`}
         </p>
       )}
       {live && latest && ["failed", "missed"].includes(latest.status) && (

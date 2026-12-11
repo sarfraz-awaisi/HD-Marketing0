@@ -7,7 +7,10 @@ import { Button, ErrorBox, Loader, Table, useToast } from "../common/UI";
 // exceptions: Activate (a new hire or someone back: counts as active) and
 // Hold (receives nothing). Nobody is deactivated here; the server checks
 // every request again and records each one in the audit log.
-const n = (v) => Number(v ?? 0).toLocaleString("en-US");
+// Update 103: Auto Shuffle no longer uses this list (it gives leads to its
+// ticked receivers on its run days), so only Auto Assignment is shown and new
+// exceptions are for Auto Assignment.
+const n =(v) => Number(v ?? 0).toLocaleString("en-US");
 // One reason, with the numbers behind it when they are known.
 export function receivingText(code, f = {}, caps = {}) {
   switch (code) {
@@ -108,10 +111,11 @@ export function ReceivingRefusals({ receiving }) {
   );
 }
 
+// Exceptions saved before update 103 may name Auto Shuffle.
 const purposeLabels = {
   assign: "Auto Assignment",
-  shuffle: "Auto Shuffle",
-  both: "Both",
+  shuffle: "Auto Shuffle (no longer used)",
+  both: "Auto Assignment (Auto Shuffle no longer uses it)",
 };
 // A closed section that loads the list only once it is opened.
 export function ReceivingSection({ className }) {
@@ -193,13 +197,12 @@ export default function ReceivingEligibility() {
         {l.policy.assign.window_days} working days with leads, and a saved
         outcome or check-in today or on their previous working day. New hires
         (joined in the last {l.policy.assign.new_hire_days} days) can receive
-        first leads. Auto Shuffle: the same, with a full record (
-        {l.policy.shuffle.min_active_days} of {l.policy.shuffle.window_days})
-        and no new-hire rule. Leave, shifts and holidays are respected; nobody
-        is deactivated here.{" "}
+        first leads. Leave, shifts and holidays are respected; nobody is
+        deactivated here. Auto Shuffle does not use this list: it gives leads
+        to its ticked receivers on its run days.{" "}
         {l.capacity?.protection
-          ? "The receiving limits are on: the Auto Assignment column also applies when an administrator or a Team Lead assigns a lead."
-          : "The receiving limits are off: only Auto Shuffle's dry run uses this list until they are switched on in Auto Assign Settings."}
+          ? "The receiving limits are on: this list also applies when an administrator, a Team Lead or Auto Shuffle assigns a lead."
+          : "The receiving limits are off: nothing uses this list until they are switched on in Auto Assign Settings."}
       </p>
       <ErrorBox error={error} />
       <Table
@@ -232,17 +235,6 @@ export default function ReceivingEligibility() {
                   </small>
                 )}
               </>
-            ),
-          },
-          {
-            key: "shuffle",
-            label: "Auto Shuffle",
-            render: (a) => (
-              <ReceivingStatus
-                ok={a.shuffle.eligible}
-                reasons={a.shuffle.reasons}
-                facts={a.shuffle}
-              />
             ),
           },
           {
@@ -315,20 +307,6 @@ export default function ReceivingEligibility() {
                             Activate (counts as active)
                           </option>
                           <option value="hold">Hold (receives nothing)</option>
-                        </select>
-                      </label>
-                      <label>
-                        For
-                        <select
-                          value={form.purpose}
-                          disabled={busy}
-                          onChange={(e) =>
-                            setForm({ ...form, purpose: e.target.value })
-                          }
-                        >
-                          <option value="assign">Auto Assignment</option>
-                          <option value="shuffle">Auto Shuffle</option>
-                          <option value="both">Both</option>
                         </select>
                       </label>
                       <label>

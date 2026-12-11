@@ -102,7 +102,9 @@ beforeEach(async () => {
       "update crm_private.shuffle_settings set mode='shadow',never_worked_days=3,interested_days=5,missed_followup_days=6," +
       "low_priority_days=2,low_priority_outcomes=array['Busy','Number off','No answer'],max_rotations=2,cooldown_hours=48," +
       "allow_previous_agents=false,daily_cap=20,workload_cap=300,receivers='[]',contact_gap_hours=48,run_at='10:00'," +
-      "max_agents_contacted=3,uncalled_cap=150,agent_daily_shuffle_cap=10,total_daily_shuffle_cap=30,protected_inactive_days=15 where id",
+      "max_agents_contacted=3,uncalled_cap=150,agent_daily_shuffle_cap=10,total_daily_shuffle_cap=30,protected_inactive_days=15," +
+      // Update 103: every day a run day.
+      "run_days='{1,2,3,4,5,6,7}' where id",
   );
   await activateReceivers(t.pg, admin);
 });
@@ -234,15 +236,19 @@ describe("Run now (101)", () => {
 });
 
 describe("The morning job (101)", () => {
-  it("runs once each CRM work day from the run time, as the administrator who saved", async () => {
+  it("runs once each run day from the run time, as the administrator who saved", async () => {
     const id = await stale("Morning customer");
     expect(await autoShuffleLeads(t.db, { now: pkTime(10, 5) })).toMatchObject({ status: "off" });
     await live();
     expect(await autoShuffleLeads(t.db, { now: pkTime(9, 59) })).toMatchObject({ status: "not_due" });
     const today = new Date(Date.now() + PK).getUTCDay() || 7;
-    await t.pg.query("update crm_settings set work_days=$1 where id", [[1, 2, 3, 4, 5, 6, 7].filter((d) => d !== today)]);
-    expect(await autoShuffleLeads(t.db, { now: pkTime(10, 5) })).toMatchObject({ status: "not_work_day" });
-    await t.pg.query("update crm_settings set work_days='{1,2,3,4,5,6,7}' where id");
+    const others = [1, 2, 3, 4, 5, 6, 7].filter((d) => d !== today);
+    // Update 103: the Auto Shuffle run days decide, not the CRM's work days.
+    await t.pg.query("update crm_private.shuffle_settings set run_days=$1 where id", [others]);
+    expect(await autoShuffleLeads(t.db, { now: pkTime(10, 5) })).toMatchObject({ status: "not_run_day" });
+    await t.pg.query("update crm_private.shuffle_settings set run_days='{1,2,3,4,5,6,7}' where id");
+    await t.pg.query("update crm_settings set work_days=$1 where id", [others]);
+    // A run day the CRM is closed: it runs.
     expect(await autoShuffleLeads(t.db, { now: pkTime(10, 5) })).toMatchObject({ status: "moved", moved: 1 });
     expect(await owner(id)).not.toBe(ali);
     expect(await autoShuffleLeads(t.db, { now: pkTime(10, 6) })).toMatchObject({ status: "done_today" });
@@ -806,28 +812,30 @@ describe("Safety: the run's window and failures (101)", () => {
     await api("put", "/auto-shuffle/settings").send({ run_at: "10:00" }).expect(200);
   });
 
-  it("lets Run now work on work days until the first-call cutoff only", async () => {
+  it("lets Run now work on the run days until the first-call cutoff only", async () => {
     await stale("Run now customer");
     await live();
     await t.pg.query("update crm_settings set work_end='18:00',first_call_grace_minutes=120 where id");
     await expect(t.one("select shuffle_run($1,'manual','t',$2) v", [admin, pkTime(16, 30)])).rejects.toThrow(
-      "Run now works until 16:00 on work days, so that the receiving agents can make the first calls before the CRM closes.",
+      "Run now works until 16:00 on run days, so that the receiving agents can make the first calls before the CRM closes. Try again on the next run day.",
     );
+    // Update 103: a CRM holiday or day off no longer stops it on a run day.
     await t.pg.query("insert into attendance_holidays(holiday_date,name) values((now() at time zone 'Asia/Karachi')::date,'Test holiday')");
-    await expect(t.one("select shuffle_run($1,'manual','t',$2) v", [admin, pkTime(15, 0)])).rejects.toThrow(
-      "Run now works on CRM work days only (not on days off or holidays).",
-    );
-    await t.pg.query("delete from attendance_holidays where true");
-    // Through the API the administrator reads the same reason (not a generic
-    // error), and nothing is recorded.
     await t.pg.query(
       "update crm_settings set work_days=array(select d from generate_series(1,7) d where d<>extract(isodow from now() at time zone 'Asia/Karachi')::int) where id",
     );
-    const dayOff = await api("post", "/auto-shuffle/run").expect(409);
-    expect(dayOff.body.error).toBe("Run now works on CRM work days only (not on days off or holidays).");
+    // A day not chosen: through the API the administrator reads why (not a
+    // generic error), and nothing is recorded.
+    await t.pg.query(
+      "update crm_private.shuffle_settings set run_days=array(select d from generate_series(1,7) d where d<>extract(isodow from now() at time zone 'Asia/Karachi')::int)::smallint[] where id",
+    );
+    const notChosen = await api("post", "/auto-shuffle/run").expect(409);
+    expect(notChosen.body.error).toMatch(
+      /^Run now works on the Auto Shuffle run days only, and today \([A-Z][a-z]+day\) is not one: choose it under Run days first\.$/,
+    );
     expect(await t.one("select count(*)::int n from crm_private.shuffle_runs")).toEqual({ n: 0 });
-    await t.pg.query("update crm_settings set work_days='{1,2,3,4,5,6,7}' where id");
-    // 3 PM: in time.
+    await t.pg.query("update crm_private.shuffle_settings set run_days='{1,2,3,4,5,6,7}' where id");
+    // 3 PM on a run day that is a CRM holiday and day off: in time.
     expect((await t.one("select shuffle_run($1,'manual','t',$2) v", [admin, pkTime(15, 0)])).v).toMatchObject({ moved: 1 });
     expect(await t.one("select count(*)::int n from crm_private.shuffle_runs")).toEqual({ n: 1 });
   });
@@ -857,7 +865,9 @@ describe("Safety: the run's window and failures (101)", () => {
     expect(list.runs[0]).toMatchObject({ status: "failed", can_undo: false });
   });
 
-  it("gives nothing to a receiver whose own shift ends before a first call; the lead waits", async () => {
+  // Update 103 (owner, 2026-12-12): a receiver's own shift no longer holds
+  // the lead back; on a run day every ticked receiver can get leads.
+  it("gives leads to a receiver whose own shift ends before a first call (update 103)", async () => {
     const id = await stale("Evening customer");
     await t.pg.query("update crm_settings set first_call_grace_minutes=600 where id");
     await t.pg.query(
@@ -865,13 +875,11 @@ describe("Safety: the run's window and failures (101)", () => {
         " values($1,current_date-30,false,'Early shift','00:00','09:00','{1,2,3,4,5,6,7}',15,$2,'Shift ending test')",
       [sara, admin],
     );
-    let p = await preview();
-    expect(p.distribution.find((d) => d.agent_id === sara)).toMatchObject({ shift_ending: true, day_off: false });
-    expect(p.distribution.find((d) => d.agent_id === omar)).toMatchObject({ shift_ending: false });
-    expect(p.would_move.find((m) => m.lead_id === id).to.id).toBe(omar);
     await t.pg.exec(`update crm_private.shuffle_settings set receivers='[{"agent_id":"${sara}"}]' where id`);
-    p = await preview();
-    expect(p.excluded.find((e) => e.lead_id === id)).toMatchObject({ reason: "shift_ending" });
+    const p = await preview();
+    expect(p.distribution.find((d) => d.agent_id === sara)).toMatchObject({ shift_ending: true, day_off: false });
+    expect(p.would_move.find((m) => m.lead_id === id).to.id).toBe(sara);
+    expect(p.excluded.some((e) => e.lead_id === id)).toBe(false);
     expect(p.for_review.some((r) => r.lead_id === id)).toBe(false);
   });
 });

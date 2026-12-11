@@ -43,6 +43,12 @@ export const shuffleSettings = z
     receivers: z.array(z.object({ agent_id: uuid }).strict()).max(200),
     // Update 102: agents Auto Shuffle leaves alone.
     excluded_agents: z.array(z.object({ agent_id: uuid }).strict()).max(200),
+    // Update 103: the days Auto Shuffle runs (ISO: 1 Monday … 7 Sunday).
+    run_days: z
+      .array(z.number().int().min(1).max(7))
+      .min(1)
+      .max(7)
+      .refine((v) => new Set(v).size === v.length),
   })
   .partial()
   .strict();

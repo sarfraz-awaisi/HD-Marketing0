@@ -26,7 +26,6 @@ import {
   Table,
   useToast,
 } from "../../components/common/UI";
-import { ReceivingSection, ReceivingStatus } from "../../components/leads/ReceivingEligibility";
 import { LiveRuns, ReviewActions } from "../../components/leads/AutoShuffleLive";
 import {
   Callout,
@@ -48,6 +47,10 @@ import { reasonLabels, reviewLabels, ruleLabels } from "../../lib/autoShuffle";
 // Update 101: Live mode (typing LIVE): each CRM work day from the run time,
 // the dry run's plan is moved; Run now, the runs with every move, Undo within
 // 48 hours, and decisions on the review list (Close as Lost, Keep, Move).
+// Update 103: the run days chosen here alone decide when Auto Shuffle runs
+// (not the CRM's work days), and receivers are no longer checked for recent
+// work (update 100), their own day off or their shift end; approved leave,
+// teams, earlier agents and the limits still apply.
 const blockLabels = {
   team_only: "team members only",
   earlier_agents: "earlier agents",
@@ -119,6 +122,16 @@ const capacityFields = [
   field("total_daily_shuffle_cap", "Total Shuffle moves per day", "Shuffled leads per day, all agents together.", "per day", 1, 5000),
 ];
 const lowOutcomes = ["Busy", "Number off", "No answer"];
+// Update 103: the days Auto Shuffle runs (ISO: 1 Monday … 7 Sunday).
+const weekDays = [
+  [1, "Monday"],
+  [2, "Tuesday"],
+  [3, "Wednesday"],
+  [4, "Thursday"],
+  [5, "Friday"],
+  [6, "Saturday"],
+  [7, "Sunday"],
+];
 const editable = [
   "mode",
   ...[...inactivityFields, ...protectionFields, ...capacityFields].map((f) => f.key),
@@ -127,11 +140,12 @@ const editable = [
   "receivers",
   "excluded_agents",
   "run_at",
+  "run_days",
 ];
 const modeHelp = {
   off: "Nothing is checked and no lead moves.",
   shadow: "Dry run only: the page shows which leads would move and why. No lead moves.",
-  live: "Each CRM work day from the run time, the planned leads move within the daily limits. Every run can be undone for 48 hours.",
+  live: "On each run day from the run time, the planned leads move within the daily limits. Every run can be undone for 48 hours.",
 };
 // What the form would save, to tell whether anything changed.
 const snapshot = (f) =>
@@ -143,6 +157,8 @@ const snapshot = (f) =>
           ? [...(f.low_priority_outcomes || [])].sort()
           : k === "run_at"
             ? (f.run_at || "10:00").slice(0, 5)
+            : k === "run_days"
+              ? [...(f.run_days || [])].sort()
             : f[k],
     ),
   );
@@ -161,8 +177,8 @@ export default function AutoShuffle() {
           <p className="shuffle-hero__subtitle">Smart Lead Recovery &amp; Distribution</p>
           <p className="shuffle-hero__lede">
             Evaluates leads for reassignment based on inactivity, customer
-            protection and receiving-agent eligibility. Do Not Contact leads
-            are never moved, and Auto Assignment is not affected.
+            protection and the receiving agents&apos; workload. Do Not Contact
+            leads are never moved, and Auto Assignment is not affected.
           </p>
         </div>
         {settings.data && <ModeBadge mode={settings.data.mode} />}
@@ -175,7 +191,7 @@ export default function AutoShuffle() {
             agent, and why; no lead is moved.
           </li>
           <li>
-            Live: each CRM work day from the run time, the leads the dry run
+            Live: on each run day from the run time, the leads the dry run
             plans are moved, within the daily limits, and every run can be
             undone for 48 hours.
           </li>
@@ -205,7 +221,6 @@ export default function AutoShuffle() {
             <Preview live={settings.data.mode === "live"} agents={settings.data.agents} />
           )}
           <LiveRuns live={settings.data.mode === "live"} />
-          <ReceivingSection className="auto-shuffle-receiving" />
         </>
       )}
     </div>
@@ -235,6 +250,13 @@ function SettingsForm({ data }) {
   // Update 102: agents excluded from Auto Shuffle (only once the CRM has it).
   // Excluding an agent also takes them off the receiving agents.
   const supportsAlone = Array.isArray(data.excluded_agents);
+  // Update 103: run days (only once the CRM has them). The chosen days alone
+  // decide, CRM days off included; one day at least stays chosen.
+  const supportsRunDays = Array.isArray(data.run_days);
+  const runDays = form.run_days || [];
+  const chosenDays = weekDays.filter(([d]) => runDays.includes(d));
+  const setRunDay = (d, on) =>
+    set("run_days", on ? [...runDays.filter((x) => x !== d), d] : runDays.filter((x) => x !== d));
   const alone = form.excluded_agents || [];
   const leftAlone = (id) => alone.some((r) => r.agent_id === id);
   const setLeftAlone = (id, on) =>
@@ -258,6 +280,8 @@ function SettingsForm({ data }) {
       if (supportsAlone) body.excluded_agents = alone.map((r) => ({ agent_id: r.agent_id }));
       else delete body.excluded_agents;
       body.run_at = (form.run_at || "10:00").slice(0, 5);
+      if (supportsRunDays) body.run_days = [...runDays].sort((a, b) => a - b);
+      else delete body.run_days;
       if (goingLive) body.confirm = confirm.trim();
       const saved = await api("/auto-shuffle/settings", {
         method: "PUT",
@@ -337,15 +361,45 @@ function SettingsForm({ data }) {
               aria-describedby="shuffle-run-at-hint"
             />
             <p id="shuffle-run-at-hint" className="shuffle-field__hint">
-              Each CRM work day, Pakistan time.{" "}
+              {supportsRunDays ? "On each run day below" : "Each CRM work day"}, Pakistan time.{" "}
               <span className="shuffle-field__range">07:00–19:00</span>
             </p>
           </div>
         </div>
+        {supportsRunDays && (
+          <fieldset className="shuffle-chips shuffle-run-days" aria-describedby="shuffle-run-days-status">
+            <legend>Run days</legend>
+            <p className="shuffle-field__hint">
+              Auto Shuffle runs, and Run now works, only on the days ticked
+              here, even when the CRM is closed that day. Agents receive
+              shuffled leads on these days whatever their own shift or day
+              off; only approved leave stops them. The dry run works every day.
+            </p>
+            {weekDays.map(([d, name]) => {
+              const on = runDays.includes(d);
+              return (
+                <label key={d} className="shuffle-chip">
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    onChange={(e) => setRunDay(d, e.target.checked)}
+                    disabled={busy || (on && runDays.length === 1)}
+                  />
+                  <span>{name}</span>
+                </label>
+              );
+            })}
+            <p id="shuffle-run-days-status" className="shuffle-agents__status" role="status">
+              {chosenDays.length === 7
+                ? "Runs every day"
+                : `Runs on ${chosenDays.map(([, n]) => n).join(", ")}`}
+            </p>
+          </fieldset>
+        )}
         {goingLive && (
           <Callout tone="warning" icon={TriangleAlert} role="alert" className="shuffle-live-confirm">
             <p>
-              Live moves real leads to other agents each CRM work day from the
+              Live moves real leads to other agents on each run day from the
               run time, within the daily limits below. Check the dry run and
               the limits first. Every run is listed and can be undone for 48
               hours.
@@ -435,7 +489,7 @@ function SettingsForm({ data }) {
 
       <ShuffleCard
         title="Receiving Agents"
-        subtitle="Select the agents eligible to receive shuffled leads."
+        subtitle="Select the agents who receive shuffled leads."
         icon={UsersRound}
         aside={
           <span className="shuffle-count-pill">
@@ -450,11 +504,11 @@ function SettingsForm({ data }) {
           <Callout tone={receivers.length ? "neutral" : "info"} icon={Shuffle}>
             <p>
               {receivers.length
-                ? "Only the selected agents can receive. Each still has to pass the receiving checks (recent work, leave and the limits above)."
-                : "None selected: every active agent can receive, if they pass the receiving checks (recent work, leave and the limits above). The dry run's Can receive column shows who passes today."}
+                ? "Only the selected agents can receive, on the run days, whatever their own shift or day off. Approved leave and the limits above still apply."
+                : "None selected: every active agent can receive, on the run days, whatever their own shift or day off. Approved leave and the limits above still apply."}
             </p>
             <p className="shuffle-callout__aside">
-              No percentages: each lead goes to the eligible agent with the
+              No percentages: each lead goes to the receiving agent with the
               fewest leads not called yet, then the fewest received today,
               then the fewest open leads.
             </p>
@@ -696,15 +750,8 @@ function Preview({ live, agents }) {
           { key: "shuffled_today", label: "Shuffled today" },
           {
             key: "on_leave",
-            label: "Away (today or next work day)",
-            render: (r) =>
-              r.on_leave ? "Leave" : r.day_off ? "Day off" : r.shift_ending ? "Shift ends soon" : "No",
-          },
-          {
-            key: "eligible",
-            label: "Can receive",
-            render: (r) =>
-              r.eligible === undefined ? "—" : <ReceivingStatus ok={r.eligible} reasons={r.reasons || []} />,
+            label: "On leave (today or next work day)",
+            render: (r) => (r.on_leave ? "Leave" : "No"),
           },
         ]}
         rows={p.distribution.map((d) => ({ ...d, id: d.agent_id }))}
