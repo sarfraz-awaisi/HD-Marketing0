@@ -407,6 +407,47 @@ small {
   border-color: var(--border-strong);
   background: var(--surface-muted);
 }
+/* The Telesales CRM link beside the notifications, for every role. */
+.telesales-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    border-color var(--dur) var(--ease-out),
+    background-color var(--dur) var(--ease-out);
+}
+.telesales-link:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-muted);
+}
+.telesales-link svg {
+  flex: none;
+  color: var(--ink-3);
+}
+@media (max-width: 800px) {
+  .telesales-link {
+    padding: 0 10px;
+  }
+  .telesales-link__out {
+    display: none;
+  }
+}
+/* Phones: the icon alone; its name stays "Telesales CRM". */
+@media (max-width: 480px) {
+  .telesales-link__text {
+    display: none;
+  }
+}
 .icon-button i {
   top: -5px;
   right: -5px;

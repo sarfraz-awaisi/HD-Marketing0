@@ -430,7 +430,7 @@ describe("Receiving eligibility (update 100)", () => {
     expect(sent.find(([m]) => m === "PUT")[2].capacity).toBeUndefined();
   });
 
-  it("lists every agent for both systems only once opened, and adds and ends an exception with a reason", async () => {
+  it("lists every agent for Auto Assignment only once opened, and adds and ends an exception with a reason", async () => {
     const user = userEvent.setup();
     const box = await settings(user);
     expect(mocks.api.mock.calls.some(([p]) => p === "/leads/receiving")).toBe(
@@ -445,11 +445,18 @@ describe("Receiving eligibility (update 100)", () => {
     const row = (await within(section).findAllByRole("row")).find((r) =>
       r.textContent.startsWith("Sara"),
     );
+    // Update 103: Auto Shuffle no longer uses this list (no column for it).
     expect(
       within(row).getAllByText(
         "No saved call outcome or check-in today or on their previous working day",
       ),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
+    expect(
+      within(section).queryByRole("columnheader", { name: "Auto Shuffle" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(section).getByText(/Auto Shuffle does not use this list/),
+    ).toBeInTheDocument();
     await user.click(
       within(row).getByRole("button", { name: "Add an exception for Sara" }),
     );
@@ -459,7 +466,8 @@ describe("Receiving eligibility (update 100)", () => {
       within(row).getByLabelText("Reason"),
       "New hire, first week",
     );
-    await user.selectOptions(within(row).getByLabelText("For"), "both");
+    // Update 103: new exceptions are for Auto Assignment (no "For" choice).
+    expect(within(row).queryByLabelText("For")).not.toBeInTheDocument();
     await user.click(save);
     await waitFor(() =>
       expect(sent).toContainEqual([
@@ -468,7 +476,7 @@ describe("Receiving eligibility (update 100)", () => {
         {
           agent_id: sara.id,
           kind: "activate",
-          purpose: "both",
+          purpose: "assign",
           days: 3,
           reason: "New hire, first week",
         },
@@ -478,7 +486,9 @@ describe("Receiving eligibility (update 100)", () => {
       r.textContent.startsWith("Sara"),
     );
     expect(
-      within(after).getByText(/Both until .*: New hire, first week \(Owner\)/),
+      within(after).getByText(
+        /Auto Assignment until .*: New hire, first week \(Owner\)/,
+      ),
     ).toBeInTheDocument();
     await user.click(
       within(after).getByRole("button", { name: "End the exception for Sara" }),

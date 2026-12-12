@@ -10,6 +10,8 @@ import {
   ChevronDown,
   PanelLeftClose,
   PanelLeftOpen,
+  PhoneCall,
+  ExternalLink,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { api, date } from "../../lib/api";
@@ -23,6 +25,8 @@ import { POLL } from "../../lib/polling";
 import { breadcrumb, navigationFor } from "./navigation";
 import { roleLabel, workDaysText } from "../../lib/roles";
 import { clockLabel } from "../../lib/attendance";
+// The separate Telesales CRM, opened in a new tab from every role's top bar.
+export const TELESALES_URL = "https://hd-telesales.vercel.app/";
 // The collapsed sidebar is a per-browser preference; storage can be blocked.
 const collapseKey = "hd-crm-sidebar-collapsed";
 function storedCollapse() {
@@ -274,6 +278,21 @@ export default function Layout() {
             </nav>
           </div>
           <div className="top-actions">
+            <a
+              className="telesales-link"
+              href={TELESALES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Telesales CRM (opens in a new tab)"
+            >
+              <PhoneCall size={16} aria-hidden="true" />
+              <span className="telesales-link__text">Telesales</span>
+              <ExternalLink
+                size={13}
+                aria-hidden="true"
+                className="telesales-link__out"
+              />
+            </a>
             <button
               ref={bellButton}
               className="icon-button top-icon fx-bell"

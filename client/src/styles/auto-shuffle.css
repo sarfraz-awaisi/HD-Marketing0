@@ -1002,3 +1002,13 @@
     white-space: normal;
   }
 }
+
+/* Update 103: run days. */
+.auto-shuffle-page .shuffle-run-days {
+  margin-top: 18px;
+}
+.auto-shuffle-page .shuffle-run-days > .shuffle-field__hint,
+.auto-shuffle-page .shuffle-run-days > .shuffle-agents__status {
+  flex-basis: 100%;
+  margin: 0;
+}

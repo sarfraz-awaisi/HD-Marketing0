@@ -1183,7 +1183,7 @@ describe("Auto Assignment with receiving limits (100)", () => {
 });
 
 describe("Auto Assignment and Auto Shuffle on the same day (100)", () => {
-  it("both count every lead received today; Auto Shuffle receivers must pass its stricter policy, with reasons", async () => {
+  it("both count every lead received today; Auto Shuffle reports its policy but no longer applies it (update 103)", async () => {
     // Ali: proven record. Sara: activated for Auto Assignment only. Zara: new hire.
     await activeAgents(ali, omar);
     await t.pg.query("update profiles set created_at=now() where id=$1", [
@@ -1212,25 +1212,22 @@ describe("Auto Assignment and Auto Shuffle on the same day (100)", () => {
       reasons: ["inactive", "not_recent"],
     });
     expect(d[ali]).toMatchObject({ eligible: true, reasons: [] });
-    expect(p.would_move.find((m) => m.lead_id === old).to.id).toBe(ali);
-    // Ali held: Omar can receive but is full for today, so the lead waits (099).
+    // Update 103 (owner, 2026-12-12): Auto Shuffle no longer checks recent
+    // work, so Sara (no history) can receive too; Omar is full for today.
+    const to = (x) => x.would_move.find((m) => m.lead_id === old)?.to?.id;
+    expect([ali, sara]).toContain(to(p));
+    // Its holds no longer count either: Ali and Sara held, the lead still moves.
     const hold = (id) =>
       t.pg.query(
         "insert into crm_private.receiver_exceptions(agent_id,kind,purpose,reason,expires_at,created_by) values($1,'hold','shuffle','Hold test',now()+interval '3 days',$2)",
         [id, admin],
       );
     await hold(ali);
-    let q = (await api("get", "/auto-shuffle/preview").expect(200)).body;
-    expect(q.excluded.find((x) => x.lead_id === old)).toMatchObject({
-      reason: "daily_limit",
-    });
-    // Omar held too: no safe receiver; the review says why.
-    await hold(omar);
-    q = (await api("get", "/auto-shuffle/preview").expect(200)).body;
-    const review = q.for_review.find((x) => x.lead_id === old);
-    expect(review).toMatchObject({ reason: "no_safe_receiver" });
-    expect(review.detail).toContain("not_eligible");
-    expect(q.totals.would_move).toBe(0);
+    await hold(sara);
+    const q = (await api("get", "/auto-shuffle/preview").expect(200)).body;
+    expect([ali, sara]).toContain(to(q));
+    expect(q.would_move.some((m) => m.to.id === omar)).toBe(false);
+    expect(q.for_review.some((x) => x.lead_id === old)).toBe(false);
   }, 60000);
 });
 
