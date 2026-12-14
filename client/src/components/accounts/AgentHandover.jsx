@@ -54,9 +54,14 @@ export default function AgentHandover({
           ...(changes ? { changes } : {}),
         },
       });
+      // Update 104: a team's leads without a member to take them stay in
+      // their team with no agent.
+      const waiting = result.team_pool
+        ? ` ${result.team_pool} of them stay in their team with no agent, for its Team Lead or an administrator to assign.`
+        : "";
       onSaved({
         ...result,
-        message: `Agent disabled. ${result.leads} leads handed over; completed activity history retained.`,
+        message: `Agent disabled. ${result.leads} leads handed over; completed activity history retained.${waiting}`,
       });
     } catch (e) {
       setError(e.message);
@@ -122,6 +127,21 @@ export default function AgentHandover({
               <p>
                 No other active agents are available. Choose Keep with admin to
                 retain the work in the admin pool.
+              </p>
+            )}
+            {mode !== "admin" && preview.team_leads > 0 && (
+              <p className="handover-team-note" role="note">
+                <b>
+                  {preview.team_leads} of these{" "}
+                  {preview.team_leads === 1 ? "lead is" : "leads are"} in a team
+                </b>{" "}
+                and stay in it:{" "}
+                {mode === "equal"
+                  ? "each goes to the least busy other member of its team who can receive."
+                  : "they go to this agent only if the agent is in the same team."}{" "}
+                Otherwise they wait in the team with no agent, for its Team Lead
+                or an administrator to assign; their follow-ups, visits and
+                reminders go to your administrator account.
               </p>
             )}
             {mode === "admin" ? (

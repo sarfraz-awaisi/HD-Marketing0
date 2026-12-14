@@ -137,6 +137,7 @@ beforeEach(() => {
   mocks.codePending = null;
   mocks.createError = null;
   mocks.createPending = null;
+  mocks.teamLeads = 0;
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute("open", "");
   };
@@ -306,7 +307,13 @@ beforeEach(() => {
         };
       }
       if (url.pathname.endsWith("/offboard-preview"))
-        return { leads: 12, followups: 3, visits: 2, reminders: 1 };
+        return {
+          leads: 12,
+          followups: 3,
+          visits: 2,
+          reminders: 1,
+          ...(mocks.teamLeads ? { team_leads: mocks.teamLeads } : {}),
+        };
       if (url.pathname.endsWith("/offboard")) {
         Object.assign(record, options.body.changes || {}, { active: false });
         return {
@@ -315,6 +322,7 @@ beforeEach(() => {
           visits: 2,
           reminders: 1,
           mode: options.body.mode,
+          ...(mocks.teamLeads ? { team_pool: 1 } : {}),
         };
       }
       if (options.method === "PATCH") {
@@ -1267,6 +1275,42 @@ describe("Accounts and Security administration", () => {
     expect(
       accountCalls().find(([p]) => p.endsWith("/offboard"))[1].body,
     ).toEqual({ mode: "single", target: receiver.id });
+  });
+  it("says where a team's leads go, and how many wait in their team (104)", async () => {
+    mocks.teamLeads = 2;
+    mocks.records.push({
+      ...agent,
+      id: "81000000-0000-4000-8000-000000000004",
+      name: "Team member",
+    });
+    open();
+    await unlock();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Disable Agent Person" }),
+    );
+    await screen.findByText("12 leads");
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("2 of these leads are in a team");
+    expect(note).toHaveTextContent(
+      "least busy other member of its team who can receive",
+    );
+    await userEvent.click(screen.getByLabelText("Give all to one agent"));
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "only if the agent is in the same team",
+    );
+    await userEvent.click(
+      screen.getByLabelText("Keep with admin (unassigned)"),
+    );
+    expect(screen.queryByRole("note")).toBeNull();
+    await userEvent.click(
+      screen.getByLabelText("Share equally among all active agents"),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Disable access", exact: true }),
+    );
+    expect(
+      await screen.findByText(/1 of them stay in their team with no agent/),
+    ).toBeInTheDocument();
   });
   it("routes an edit that disables an agent through confirmation without a bypassing PATCH", async () => {
     open();

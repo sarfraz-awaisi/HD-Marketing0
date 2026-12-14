@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarCheck, Inbox, PhoneOff, UsersRound } from "lucide-react";
 import { api } from "../../lib/api";
+import { useAuth } from "../../context/AuthContext";
 import { useLeadSelection } from "../../lib/useLeadSelection";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import { KpiTile } from "../../components/dashboard/Widgets";
@@ -38,11 +39,29 @@ const words = (v) => (v ? String(v).replaceAll("_", " ") : "—");
 
 export default function MyTeam() {
   const [tab, setTab] = useState("overview");
+  // Update 104: an agent who leads no team (by the sign-in's own record) is
+  // told so here, without asking the server for a page it would refuse.
+  const { user } = useAuth();
+  const leads = Boolean(user?.team);
   const team = useQuery({
     queryKey: ["my-team"],
     queryFn: ({ signal }) => api("/my-team", { signal }),
     retry: false,
+    enabled: leads,
   });
+  if (!leads)
+    return (
+      <div className="page-heading">
+        <div>
+          <span className="eyebrow">MY TEAM</span>
+          <h1>My Team</h1>
+          <p>
+            My Team is for the Team Lead of a team. You do not lead a team now;
+            your own leads are in Assigned leads.
+          </p>
+        </div>
+      </div>
+    );
   if (team.isPending) return <Loader variant="page" />;
   if (team.error) return <ErrorBox error={team.error} />;
   const t = team.data;
@@ -406,8 +425,10 @@ function AssignDialog({ ids, members, onClose, onDone }) {
       <p>
         Give {ids.length} selected {ids.length === 1 ? "lead" : "leads"} to one
         member of your team? The member starts fresh on each lead, with a new
-        first-call deadline. Won or Lost, protected, Do Not Contact and incoming
-        social leads stay for an administrator.
+        first-call deadline. Leads being worked on (a pending follow-up, a
+        scheduled site visit, an open deal or a hot latest call), Won or Lost,
+        protected, Do Not Contact and incoming social leads stay where they are
+        for an administrator.
       </p>
       <label>
         Member

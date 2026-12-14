@@ -1588,6 +1588,8 @@ describe("Offboarding, parts and settings: the final checks (100)", () => {
         reminders: 0,
         mode: "equal",
         target: null,
+        // Update 104: leads left in their team with no agent.
+        team_pool: 0,
       },
     ]);
     // On: Ali and Sara can receive (one lead each already); Omar and Zara
@@ -1640,7 +1642,7 @@ describe("Offboarding, parts and settings: the final checks (100)", () => {
     ).toEqual({ n: 3 });
   }, 120000);
 
-  it("offboarding a Do Not Contact lead or a team's lead: refused the same with the limits off and on (rules from before 100); Keep with admin works", async () => {
+  it("offboarding a Do Not Contact lead: refused the same with the limits off and on (rules from before 100); a team's lead goes to its team (104); Keep with admin works", async () => {
     await activeAgents(ali, sara);
     // Nadia: three company leads, one of them Do Not Contact.
     const ids = await leaving(nadia, "Nadia Agent");
@@ -1673,34 +1675,29 @@ describe("Offboarding, parts and settings: the final checks (100)", () => {
         .send({ lead_ids: [teamLead], agent_id: faisal })
         .expect(200),
     );
-    const tried = { [nadia]: [], [faisal]: [] };
+    const tried = { [nadia]: [] };
     for (const on of [false, true]) {
       await limits(on);
-      for (const who of [nadia, faisal]) {
-        const r = await offboard(who, { mode: "equal" });
-        tried[who].push([r.status, r.body.error]);
-        expect(await active(who)).toBe(true);
-      }
+      const r = await offboard(nadia, { mode: "equal" });
+      tried[nadia].push([r.status, r.body.error]);
+      expect(await active(nadia)).toBe(true);
       expect(await owners(ids)).toEqual({ [nadia]: 3 });
-      expect(await owners([teamLead])).toEqual({ [faisal]: 1 });
     }
-    // As before update 100 (the Do Not Contact guard of 096 and the team
-    // rule of 098; the Accounts page shows its general message for both,
-    // reported separately), the limits off and on alike.
+    // As before update 100 (the Do Not Contact guard of 096; the Accounts
+    // page shows its general message, reported separately), the limits off
+    // and on alike.
     const before100 = [400, "Check the account fields and try again."];
-    expect(tried).toEqual({
-      [nadia]: [before100, before100],
-      [faisal]: [before100, before100],
-    });
+    expect(tried).toEqual({ [nadia]: [before100, before100] });
+    // Update 104 (owner, 2026-12-12): a team's lead no longer stops the
+    // offboarding (098 refused it). Shared equally, the limits on, it goes
+    // to Sara, the other member of its team, who can receive.
+    const shared = (await offboard(faisal, { mode: "equal" }).expect(200)).body;
+    expect(shared).toMatchObject({ leads: 1, team_pool: 0, active: false });
+    expect(await owners([teamLead])).toEqual({ [sara]: 1 });
     // Keep with admin, the limits on: every lead leaves them.
-    for (const [who, n, list] of [
-      [nadia, 3, ids],
-      [faisal, 1, [teamLead]],
-    ]) {
-      const kept = (await offboard(who, { mode: "admin" }).expect(200)).body;
-      expect(kept).toMatchObject({ leads: n, mode: "admin", active: false });
-      expect((await owners(list))[who]).toBeUndefined();
-    }
+    const kept = (await offboard(nadia, { mode: "admin" }).expect(200)).body;
+    expect(kept).toMatchObject({ leads: 3, mode: "admin", active: false });
+    expect((await owners(ids))[nadia]).toBeUndefined();
   }, 120000);
 
   it("Assign to agents in parts of 500: a later part the limits refuse is listed lead by lead with the agent and why; the counts are exact", async () => {
