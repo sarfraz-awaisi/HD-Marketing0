@@ -285,6 +285,10 @@ describe("Team Lead pages (098)", () => {
       screen.getByRole("button", { name: "Assign to a member" }),
     );
     const dialog = await screen.findByRole("dialog");
+    // Update 104: leads being worked on stay for an administrator.
+    expect(dialog).toHaveTextContent(
+      "Leads being worked on (a pending follow-up, a scheduled site visit, an open deal or a hot latest call)",
+    );
     await userEvent.selectOptions(within(dialog).getByRole("combobox"), omar);
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Assign" }),
@@ -296,5 +300,15 @@ describe("Team Lead pages (098)", () => {
       method: "POST",
       body: { lead_ids: ["l1"], agent_id: omar },
     });
+  });
+
+  it("tells an agent who leads no team so, without asking the server (104)", async () => {
+    mocks.user = { id: omar, role: "agent", name: "Omar Agent", team: null };
+    open("/my-team");
+    expect(
+      await screen.findByRole("heading", { name: "My Team" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/You do not lead a team now/)).toBeTruthy();
+    expect(mocks.api.mock.calls.map(([p]) => p)).not.toContain("/my-team");
   });
 });
