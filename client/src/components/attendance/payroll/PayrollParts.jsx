@@ -1,8 +1,123 @@
-import { useState } from "react";
+import { cloneElement, useId, useState } from "react";
 import { Button, ErrorBox, Modal } from "../../common/UI";
 import { ITEM_STATUS, RULE_LABELS, rupees } from "../../../lib/payroll";
 import { fullDayLabel } from "../../../lib/calendar";
 // Small pieces shared by the payroll screens (update 105).
+
+// One labelled control: the label above, an optional unit inside the box
+// (prefix "Rs", suffix "min"…, hidden from screen readers, so put the unit
+// in the label's words too), and an optional hint read as its description.
+export function Field({
+  label,
+  hint,
+  prefix,
+  suffix,
+  className = "",
+  children,
+}) {
+  const id = useId(),
+    hintId = useId();
+  return (
+    <div className={`pay-field ${className}`}>
+      <label htmlFor={id} className="pay-field__label">
+        {label}
+      </label>
+      <div
+        className={`pay-input${prefix ? " has-prefix" : ""}${suffix ? " has-suffix" : ""}`}
+        style={suffix ? { "--suffix-ch": String(suffix).length } : undefined}
+      >
+        {prefix && (
+          <span className="pay-input__affix" aria-hidden="true">
+            {prefix}
+          </span>
+        )}
+        {cloneElement(children, {
+          id,
+          "aria-describedby": hint ? hintId : undefined,
+        })}
+        {suffix && (
+          <span className="pay-input__affix suffix" aria-hidden="true">
+            {suffix}
+          </span>
+        )}
+      </div>
+      {hint && (
+        <small id={hintId} className="pay-field__hint">
+          {hint}
+        </small>
+      )}
+    </div>
+  );
+}
+
+// An on/off setting with its explanation. Still a checkbox underneath, so
+// forms, keyboards and screen readers treat it as one.
+export function Switch({
+  checked,
+  onChange,
+  label,
+  description,
+  className = "",
+}) {
+  const labelId = useId(),
+    descriptionId = useId();
+  return (
+    <label className={`pay-switch ${checked ? "is-on" : ""} ${className}`}>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        aria-labelledby={labelId}
+        aria-describedby={description ? descriptionId : undefined}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="pay-switch__text">
+        <span id={labelId} className="pay-switch__label">
+          {label}
+        </span>
+        {description && <small id={descriptionId}>{description}</small>}
+      </span>
+    </label>
+  );
+}
+
+// A titled card inside a form: icon, title, one line of explanation, an
+// optional status chip on the right, then its fields.
+export function FormSection({
+  icon: Icon,
+  title,
+  description,
+  status,
+  off = false,
+  children,
+}) {
+  const titleId = useId();
+  return (
+    <section
+      className={`pay-section${off ? " is-off" : ""}`}
+      aria-labelledby={titleId}
+    >
+      <header className="pay-section__head">
+        {Icon && (
+          <span className="pay-section__icon" aria-hidden="true">
+            <Icon size={18} strokeWidth={1.8} />
+          </span>
+        )}
+        <div className="pay-section__titles">
+          <h3 id={titleId}>{title}</h3>
+          {description && <p>{description}</p>}
+        </div>
+        {status}
+      </header>
+      <div className="pay-section__body">{children}</div>
+    </section>
+  );
+}
+
+// On / Off chip for a rule's section header.
+export function RuleState({ on, label = on ? "On" : "Off" }) {
+  return <span className={`pay-state ${on ? "on" : "off"}`}>{label}</span>;
+}
 
 export function Money({ value, strong = false }) {
   const text = rupees(value);
@@ -123,12 +238,18 @@ export function ReasonDialog({
     }
   }
   return (
-    <Modal title={title} onClose={() => !busy && onClose()}>
+    <Modal
+      title={title}
+      subtitle={intro}
+      onClose={() => !busy && onClose()}
+      className="pay-sheet pay-sheet--sm"
+    >
       <form onSubmit={submit} className="pay-form">
-        {intro && <p>{intro}</p>}
-        <fieldset disabled={busy}>
-          <label>
-            Reason
+        <fieldset disabled={busy} className="pay-sheet-body pay-stack">
+          <Field
+            label="Reason"
+            hint="Kept in payroll history with your name and the time."
+          >
             <textarea
               required
               maxLength={300}
@@ -136,34 +257,66 @@ export function ReasonDialog({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />
-          </label>
+          </Field>
           {withReference && (
-            <label>
-              Approval reference{referenceRequired ? "" : " (optional)"}
+            <Field
+              label={`Approval reference${referenceRequired ? "" : " (optional)"}`}
+            >
               <input
                 maxLength={80}
                 value={reference}
                 required={referenceRequired}
                 onChange={(e) => setReference(e.target.value)}
               />
-            </label>
+            </Field>
           )}
         </fieldset>
-        <ErrorBox error={error} />
-        <footer className="review-buttons">
+        <SheetFooter
+          error={error}
+          busy={busy}
+          onCancel={onClose}
+          submit={confirm}
+        />
+      </form>
+    </Modal>
+  );
+}
+
+// The sticky footer of a payroll dialog: an optional note on the left, any
+// error above the buttons, Cancel and the main action on the right.
+export function SheetFooter({
+  error,
+  busy,
+  onCancel,
+  submit,
+  busyText = "Saving…",
+  note,
+  cancelText = "Cancel",
+}) {
+  return (
+    <footer className="pay-sheet-footer">
+      <ErrorBox error={error} />
+      <div className="pay-sheet-footer__row">
+        {note ? <p className="pay-sheet-footer__note">{note}</p> : <span />}
+        <div className="pay-sheet-footer__actions">
           <Button
             type="button"
             variant="secondary"
             disabled={busy}
-            onClick={onClose}
+            onClick={onCancel}
           >
-            Cancel
+            {cancelText}
           </Button>
-          <Button type="submit" disabled={busy}>
-            {busy ? "Saving…" : confirm}
+          <Button
+            type="submit"
+            disabled={busy}
+            className={busy ? "is-busy" : ""}
+            aria-busy={busy || undefined}
+          >
+            {busy ? busyText : submit}
           </Button>
-        </footer>
-      </form>
-    </Modal>
+        </div>
+      </div>
+    </footer>
   );
 }

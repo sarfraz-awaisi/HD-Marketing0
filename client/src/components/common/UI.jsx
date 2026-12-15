@@ -154,6 +154,9 @@ function motionAllowed() {
 }
 export function Modal({
   title,
+  // Optional one-line explanation under the title (also the dialog's
+  // description for screen readers).
+  subtitle,
   children,
   onClose,
   className,
@@ -161,6 +164,7 @@ export function Modal({
 }) {
   const ref = useRef();
   const titleId = useId();
+  const subtitleId = useId();
   const closing = useRef(false);
   // What had focus when the dialog opened, from the first render, so focus
   // goes back to it on close (React's development double effects would
@@ -190,6 +194,7 @@ export function Modal({
       ref={ref}
       className={className}
       aria-labelledby={titleId}
+      aria-describedby={subtitle ? subtitleId : undefined}
       onCancel={(e) => {
         e.preventDefault();
         requestClose();
@@ -207,7 +212,16 @@ export function Modal({
       }}
     >
       <header>
-        <h2 id={titleId}>{title}</h2>
+        {subtitle ? (
+          <div className="dialog-heading">
+            <h2 id={titleId}>{title}</h2>
+            <p id={subtitleId} className="dialog-subtitle">
+              {subtitle}
+            </p>
+          </div>
+        ) : (
+          <h2 id={titleId}>{title}</h2>
+        )}
         <button aria-label="Close dialog" onClick={requestClose}>
           ×
         </button>

@@ -212,6 +212,57 @@ describe("Salary & payroll, administrators (105)", () => {
     });
     expect(JSON.stringify(request.body)).not.toMatch(/formula|sql/i);
   });
+
+  it("rule form: a switched-on rule asks for its amount, the summary follows, and the body keeps the same shape", async () => {
+    const user = userEvent.setup();
+    mocks.api.mockImplementation(async (path, options) => {
+      if (path === "/admin/attendance/payroll/rules" && options?.method)
+        return { id: "v2" };
+      if (path === "/admin/attendance/payroll/rules")
+        return { defaults, versions: [], closed_through: null };
+      throw new Error("Unexpected " + path);
+    });
+    show(
+      <PayrollManagement />,
+      "/attendance-management?tab=payroll&view=rules",
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "New rule version" }),
+    );
+    const form = screen.getByRole("dialog", {
+      name: "New attendance rule version",
+    });
+    const glance = within(form).getByRole("complementary", {
+      name: "This version at a glance",
+    });
+    expect(within(glance).getByText("No fine; serious after 3")).toBeTruthy();
+    // Off: no fine box. On: the fine box appears and is required.
+    expect(within(form).queryByLabelText(/Fine each/)).toBeNull();
+    const toggle = within(form).getByRole("switch", {
+      name: "Fine missed checkouts",
+    });
+    await user.click(toggle);
+    const fine = within(form).getByLabelText(/Fine each/);
+    expect(fine.required).toBe(true);
+    await user.type(fine, "250");
+    expect(within(glance).getByText("Rs 250.00 each")).toBeTruthy();
+    // Leave types are chips; unticking one removes it.
+    await user.click(within(form).getByLabelText("sick"));
+    await user.click(
+      within(form).getByRole("button", { name: "Save rule version" }),
+    );
+    const [, request] = mocks.api.mock.calls.find(
+      ([p, o]) => p === "/admin/attendance/payroll/rules" && o?.method,
+    );
+    expect(request.body.rules).toEqual({
+      ...defaults,
+      missed_checkout: { enabled: true, fine: 250, serious_after: 3 },
+      leave: {
+        ...defaults.leave,
+        types: defaults.leave.types.filter((t) => t !== "sick"),
+      },
+    });
+  });
 });
 
 describe("Salary on My attendance (105)", () => {
