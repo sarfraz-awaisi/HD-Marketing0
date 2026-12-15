@@ -35,6 +35,7 @@ import { invalidateTasks } from "../../lib/tasks";
 import { hasDailyTasks } from "../../lib/roles";
 import "../../styles/tasks.css";
 import CorrectionRequestForm from "../../components/attendance/CorrectionRequestForm";
+import MySalary from "../../components/attendance/MySalary";
 // Minutes since check-in, using the server's clock offset; the server still
 // calculates the final worked time at check-out.
 function useRunningMinutes(checkInAt, serverNow) {
@@ -409,6 +410,7 @@ export default function MyAttendance() {
           not present until a correction is approved.
         </p>
       </section>
+      <MySalary />
       <section className="panel" aria-labelledby="recent-title">
         <div className="panel-heading">
           <h2 id="recent-title">Last 14 days</h2>

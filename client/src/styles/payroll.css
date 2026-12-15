@@ -1,0 +1,587 @@
+/* Salary & payroll (update 105): admin payroll screens and the employee's
+   Salary section. Navy, white and gold on the CRM's own tokens. */
+.payroll {
+  display: grid;
+  gap: 16px;
+}
+.pay-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 24px;
+  padding: 20px 22px;
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, var(--navy) 0%, var(--navy-dark) 100%);
+  color: var(--white);
+  border-bottom: 3px solid var(--gold);
+}
+.pay-head h2 {
+  margin: 2px 0 4px;
+  font-size: clamp(20px, 2.4vw, 26px);
+  color: var(--white);
+}
+.pay-head .field-hint {
+  color: #d5dce6;
+  max-width: 60ch;
+  margin: 0;
+}
+.pay-eyebrow {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+  font-weight: 700;
+}
+.pay-month {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pay-month button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid #ffffff40;
+  background: #ffffff14;
+  color: inherit;
+  cursor: pointer;
+  font-size: 18px;
+}
+.pay-month button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pay-month input[type="month"] {
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid #ffffff40;
+  background: var(--white);
+  color: var(--text);
+  padding: 0 8px;
+}
+.pay-month strong {
+  min-width: 9ch;
+}
+.pay-month.compact {
+  margin-bottom: 12px;
+  color: var(--navy);
+}
+.pay-month.compact button {
+  border-color: var(--line);
+  background: var(--white);
+}
+.pay-views,
+.pay-segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pay-views button,
+.pay-segments button {
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--navy);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pay-views button.active,
+.pay-segments button.active {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--white);
+  box-shadow: inset 0 -2px 0 var(--gold);
+}
+.pay-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.pay-card {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+.pay-card span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.pay-card strong {
+  font-size: 20px;
+  color: var(--navy);
+}
+.pay-card.gold {
+  background: var(--navy);
+  border-color: var(--gold);
+}
+.pay-card.gold span {
+  color: #d5dce6;
+}
+.pay-card.gold strong {
+  color: var(--gold);
+}
+.pay-card.warn {
+  border-color: #e3b9b9;
+  background: #fdf5f5;
+}
+.pay-money {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pay-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #eef1f5;
+  color: var(--navy);
+  white-space: nowrap;
+}
+.pay-chip.ok,
+.pay-chip.status-free,
+.pay-chip.status-excused {
+  background: #e8f4ec;
+  color: #23633d;
+}
+.pay-chip.blocking,
+.pay-chip.status-needs_divisor,
+.pay-chip.status-pending_review {
+  background: #fbeaea;
+  color: #9a3434;
+}
+.pay-chip.status-charged {
+  background: var(--gold-light);
+  color: #7a5a1f;
+}
+.pay-chip.provisional {
+  background: var(--gold-light);
+  color: #7a5a1f;
+  border: 1px dashed var(--gold);
+}
+.pay-chip.run-finalized,
+.pay-chip.run-locked {
+  background: var(--navy);
+  color: var(--gold);
+}
+.pay-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 14px;
+  counter-reset: step;
+}
+.pay-steps li {
+  counter-increment: step;
+  padding: 6px 12px 6px 8px;
+  border-radius: 8px;
+  background: #f1f3f7;
+  color: var(--muted);
+  font-size: 13px;
+}
+.pay-steps li::before {
+  content: counter(step);
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--white);
+  font-weight: 700;
+}
+.pay-steps li.done {
+  background: #e8f4ec;
+  color: #23633d;
+}
+.pay-steps li.current {
+  background: var(--navy);
+  color: var(--white);
+}
+.pay-steps li.current::before {
+  background: var(--gold);
+  color: var(--navy);
+}
+.pay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.pay-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.pay-filters input,
+.pay-filters select {
+  min-height: 36px;
+}
+.pay-person {
+  display: grid;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--navy);
+}
+.pay-person small,
+.pay-sub {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pay-over {
+  color: #9a3434;
+  font-weight: 600;
+}
+.pay-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--gold-light);
+  border-left: 4px solid var(--gold);
+  color: var(--text);
+  margin: 0;
+}
+.pay-issues {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: grid;
+  gap: 6px;
+}
+.pay-issues li {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f1f3f7;
+}
+.pay-issues li.blocking {
+  background: #fbeaea;
+  color: #7c2828;
+}
+.pay-employee {
+  width: min(980px, 96vw);
+}
+.pay-wide {
+  width: min(820px, 96vw);
+}
+.pay-file h3 {
+  margin: 22px 0 8px;
+  color: var(--navy);
+  font-size: 16px;
+  border-bottom: 2px solid var(--gold-light);
+  padding-bottom: 4px;
+}
+.pay-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.pay-totals > div {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--white);
+}
+.pay-totals span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.pay-totals .net {
+  background: var(--navy);
+  border-color: var(--gold);
+}
+.pay-totals .net span {
+  color: #d5dce6;
+}
+.pay-totals .net .pay-money {
+  color: var(--gold);
+  font-size: 20px;
+}
+.pay-items {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.pay-items th,
+.pay-items td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.pay-items th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.pay-items td small {
+  display: block;
+  color: var(--muted);
+}
+.pay-items .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pay-items tr.kind-earning td:first-child {
+  box-shadow: inset 3px 0 0 #3f8f62;
+}
+.pay-items tr.status-charged.kind-deduction td:first-child {
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+.pay-row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pay-history-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 10px;
+  display: grid;
+  gap: 6px;
+}
+.pay-history-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.pay-history-list li small {
+  display: block;
+  color: var(--muted);
+}
+.pay-history-list li.withdrawn {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.pay-history-list.compact li {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.pay-inline-form fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  margin: 0 0 6px;
+}
+.pay-inline-form input,
+.pay-inline-form select {
+  min-height: 36px;
+  flex: 1 1 140px;
+}
+.pay-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.pay-form label {
+  display: grid;
+  gap: 4px;
+}
+.pay-form .span-2 {
+  grid-column: 1 / -1;
+}
+.pay-check {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+}
+.pay-warn {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fbeaea;
+  color: #7c2828;
+  margin: 8px 0;
+}
+.pay-rule-form h4 {
+  margin: 18px 0 6px;
+  color: var(--navy);
+}
+.pay-types {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px !important;
+}
+.pay-types legend {
+  font-size: 13px;
+  color: var(--muted);
+}
+.pay-rule-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+.pay-rule {
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--gold);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  background: var(--white);
+}
+.pay-rule.withdrawn {
+  opacity: 0.6;
+  border-top-color: var(--line);
+}
+.pay-rule header {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+}
+.pay-rule header strong {
+  color: var(--navy);
+}
+.pay-rule header small {
+  display: block;
+  color: var(--muted);
+}
+.pay-rule dl {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+}
+.pay-rule dl div {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 8px;
+  font-size: 14px;
+}
+.pay-rule dt {
+  color: var(--muted);
+}
+.pay-rule dd {
+  margin: 0;
+}
+/* Employee: Salary on My attendance. */
+.pay-allowances {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.pay-allowance {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.pay-allowance-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pay-allowance small {
+  color: var(--muted);
+}
+.pay-allowance.over {
+  border-color: #e3b9b9;
+}
+.pay-allowance.over small {
+  color: #9a3434;
+}
+.pay-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: #eef1f5;
+  overflow: hidden;
+}
+.pay-bar span {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+  border-radius: inherit;
+}
+.pay-allowance.over .pay-bar span {
+  background: #c46565;
+}
+.pay-details {
+  margin: 10px 0;
+}
+.pay-details summary {
+  cursor: pointer;
+  color: var(--navy);
+  font-weight: 600;
+}
+.pay-subtitle {
+  margin: 18px 0 8px;
+  color: var(--navy);
+  font-size: 16px;
+}
+.pay-slip-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.pay-slip-list li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--gold);
+  border-radius: 10px;
+}
+.pay-slip-list li small {
+  display: block;
+  color: var(--muted);
+}
+.pay-slip-list li.withdrawn {
+  border-left-color: var(--line);
+  opacity: 0.7;
+}
+@media (max-width: 720px) {
+  .pay-head {
+    padding: 16px;
+  }
+  .pay-totals {
+    grid-template-columns: 1fr;
+  }
+  .pay-slip-list li {
+    grid-template-columns: 1fr;
+  }
+  .pay-rule dl div {
+    grid-template-columns: 1fr;
+  }
+  .pay-items th:nth-child(1),
+  .pay-items td:nth-child(1) {
+    white-space: nowrap;
+  }
+}
