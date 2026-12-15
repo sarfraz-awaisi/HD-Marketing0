@@ -14,6 +14,7 @@ import AdminHolidays from "../../components/attendance/AdminHolidays";
 import AdminAttendanceSettings from "../../components/attendance/AdminAttendanceSettings";
 import AttendanceManage from "../../components/attendance/AttendanceManage";
 import ShiftManagement from "../../components/attendance/shifts/ShiftManagement";
+import PayrollManagement from "../../components/attendance/payroll/PayrollManagement";
 import { useAttendanceOverview } from "../../lib/attendanceDashboard";
 import "../../styles/attendance-command.css";
 // Attendance Command Center for administrators (update 040). The overview
@@ -114,6 +115,7 @@ export default function AttendanceManagement() {
           />
         )}
         {tab === "settings" && <AdminAttendanceSettings />}
+        {tab === "payroll" && <PayrollManagement />}
       </section>
       {tab === "overview" && drawer && (
         <EmployeeAttendanceDrawer

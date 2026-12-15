@@ -1,0 +1,157 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api, date, download, retryQuery } from "../../../lib/api";
+import { monthLabel, payrollKeys, runStatusLabel } from "../../../lib/payroll";
+import { Button, ErrorBox, Loader, Table, useToast } from "../../common/UI";
+import { Money } from "./PayrollParts";
+// Salary slips (rendered on request from the stored, finalized copy; never
+// kept as files) and every payroll month so far.
+export async function downloadSlip(path, reference) {
+  const blob = await api(path, { download: true });
+  download(blob, `salary-slip-${reference}.pdf`);
+}
+export default function PayrollSlips({ month }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(null),
+    [all, setAll] = useState(false);
+  const runs = useQuery({
+    queryKey: payrollKeys.runs,
+    queryFn: ({ signal }) => api("/admin/attendance/payroll/runs", { signal }),
+    retry: retryQuery,
+  });
+  const slips = useQuery({
+    queryKey: payrollKeys.slips(all ? null : month),
+    queryFn: ({ signal }) =>
+      api(`/admin/attendance/payroll/slips${all ? "" : `?month=${month}`}`, {
+        signal,
+      }),
+    retry: retryQuery,
+  });
+  async function get(slip) {
+    setBusy(slip.id);
+    try {
+      await downloadSlip(
+        `/admin/attendance/payroll/slips/${slip.id}/pdf`,
+        slip.reference,
+      );
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <>
+      <section className="panel" aria-labelledby="pay-slips-title">
+        <div className="panel-heading">
+          <h3 id="pay-slips-title">
+            Salary slips {all ? "(all months)" : `· ${monthLabel(month)}`}
+          </h3>
+          <label className="pay-check">
+            <input
+              type="checkbox"
+              checked={all}
+              onChange={(e) => setAll(e.target.checked)}
+            />
+            All months
+          </label>
+        </div>
+        {slips.isLoading && <Loader variant="table" />}
+        {slips.error && <ErrorBox error={slips.error.message} />}
+        {slips.data && (
+          <Table
+            rows={slips.data}
+            empty="No slips: they are issued when a payroll is finalized."
+            columns={[
+              {
+                key: "employee",
+                label: "Employee",
+                render: (s) => (
+                  <span>
+                    <strong>{s.employee?.name}</strong>
+                    <small className="pay-sub">{monthLabel(s.month)}</small>
+                  </span>
+                ),
+              },
+              { key: "reference", label: "Reference" },
+              {
+                key: "version",
+                label: "Version",
+                render: (s) => (
+                  <span
+                    className={`pay-chip ${s.status === "issued" ? "ok" : ""}`}
+                  >
+                    v{s.version} · {s.status}
+                  </span>
+                ),
+              },
+              {
+                key: "net",
+                label: "Net pay",
+                render: (s) => <Money value={s.net} strong />,
+              },
+              {
+                key: "issued",
+                label: "Issued",
+                render: (s) => date(s.issued_at),
+              },
+              {
+                key: "pdf",
+                label: "",
+                render: (s) => (
+                  <Button
+                    variant="secondary"
+                    disabled={busy === s.id}
+                    onClick={() => get(s)}
+                  >
+                    {busy === s.id ? "Preparing…" : "Download PDF"}
+                  </Button>
+                ),
+              },
+            ]}
+          />
+        )}
+      </section>
+      <section className="panel" aria-labelledby="pay-runs-title">
+        <div className="panel-heading">
+          <h3 id="pay-runs-title">Payroll history</h3>
+        </div>
+        {runs.isLoading && <Loader variant="table" />}
+        {runs.error && <ErrorBox error={runs.error.message} />}
+        {runs.data && (
+          <Table
+            rows={runs.data}
+            empty="No payroll has been started yet."
+            columns={[
+              { key: "month", label: "Month", render: (r) => r.month_name },
+              {
+                key: "status",
+                label: "Status",
+                render: (r) => (
+                  <span className={`pay-chip run-${r.status}`}>
+                    {runStatusLabel(r.status)}
+                  </span>
+                ),
+              },
+              { key: "employees", label: "Employees" },
+              {
+                key: "net",
+                label: "Net pay",
+                render: (r) => <Money value={r.net} />,
+              },
+              {
+                key: "finalized",
+                label: "Finalized",
+                render: (r) =>
+                  r.finalized_at
+                    ? `${date(r.finalized_at)}${r.finalized_by ? ` · ${r.finalized_by}` : ""}`
+                    : "—",
+              },
+              { key: "amendments", label: "Amendments" },
+            ]}
+          />
+        )}
+      </section>
+    </>
+  );
+}

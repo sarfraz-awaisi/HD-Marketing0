@@ -17,6 +17,7 @@ export const managementTabs = [
   ["holidays", "Holidays"],
   ["shifts", "Shift management"],
   ["settings", "Settings"],
+  ["payroll", "Salary & payroll"],
 ];
 export const allTabs = [...primaryTabs, ...managementTabs];
 export default function AttendanceNavigation({ tab, onChange, counts = {} }) {
