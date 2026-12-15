@@ -12,6 +12,7 @@ import {
 import { fullDayLabel } from "../../../lib/calendar";
 import { Button, ErrorBox, Loader, Modal, useToast } from "../../common/UI";
 import {
+  Field,
   IssueList,
   ItemsTable,
   Money,
@@ -166,259 +167,331 @@ export default function PayrollEmployee({ id, month, onClose }) {
   return (
     <Modal
       title={`${name} · ${monthLabel(month)}`}
+      subtitle="Salary file: every amount this month and why, with salary history and payroll changes."
       onClose={() => !busy && onClose()}
-      className="pay-employee"
+      className="pay-sheet pay-sheet--lg"
     >
-      {q.isLoading && <Loader variant="detail" />}
-      {q.error && <ErrorBox error={q.error.message} />}
-      {calc && (
-        <div className="pay-file">
-          <section className="pay-totals" aria-label="Totals">
-            <div>
-              <span>Gross</span>
-              <Money value={calc.totals.gross} />
+      <div className="pay-sheet-body">
+        {q.isLoading && <Loader variant="detail" />}
+        {q.error && <ErrorBox error={q.error.message} />}
+        {calc && (
+          <div className="pay-file">
+            <section className="pay-totals" aria-label="Totals">
+              <div>
+                <span>Gross</span>
+                <Money value={calc.totals.gross} />
+              </div>
+              <div>
+                <span>Deductions</span>
+                <Money value={calc.totals.deductions} />
+              </div>
+              <div className="net">
+                <span>
+                  Net pay <Provisional show={month >= currentMonth()} />
+                </span>
+                <Money value={calc.totals.net} strong />
+              </div>
+            </section>
+            <p className="pay-file__facts">
+              {calc.policy
+                ? `Attendance rules from ${fullDayLabel(calc.policy.effective_from)} (${calc.policy.scope === "all" ? "everyone" : calc.policy.scope}).`
+                : "No attendance rules apply to this month: no attendance deductions."}{" "}
+              {calc.attendance.employed} of {calc.attendance.days} days employed
+              · {calc.attendance.present} present · {calc.attendance.holidays}{" "}
+              holidays · {calc.attendance.days_off} days off
+            </p>
+            <IssueList issues={calc.issues} />
+            <ErrorBox error={error} />
+            {closed && (
+              <div className="pay-note">
+                <span>
+                  {monthLabel(month)} is {run.status}. Changes become an
+                  amendment with a new slip version.
+                </span>
+                <Button
+                  disabled={busy}
+                  onClick={() => setDialog({ kind: "amend" })}
+                >
+                  Amend {name}'s slip
+                </Button>
+              </div>
+            )}
+            <div className="pay-file__head">
+              <h3>This month, item by item</h3>
             </div>
-            <div>
-              <span>Deductions</span>
-              <Money value={calc.totals.deductions} />
-            </div>
-            <div className="net">
-              <span>
-                Net pay <Provisional show={month >= currentMonth()} />
-              </span>
-              <Money value={calc.totals.net} strong />
-            </div>
-          </section>
-          <p className="field-hint">
-            {calc.policy
-              ? `Attendance rules from ${fullDayLabel(calc.policy.effective_from)} (${calc.policy.scope === "all" ? "everyone" : calc.policy.scope}).`
-              : "No attendance rules apply to this month: no attendance deductions."}{" "}
-            {calc.attendance.employed} of {calc.attendance.days} days employed ·{" "}
-            {calc.attendance.present} present · {calc.attendance.holidays}{" "}
-            holidays · {calc.attendance.days_off} days off
-          </p>
-          <IssueList issues={calc.issues} />
-          <ErrorBox error={error} />
-          {closed && (
-            <div className="pay-note">
-              <span>
-                {monthLabel(month)} is {run.status}. Changes become an amendment
-                with a new slip version.
-              </span>
+            <ItemsTable items={calc.items} actions={itemActions} />
+
+            <div className="pay-file__head">
+              <h3>Salary</h3>
               <Button
-                disabled={busy}
-                onClick={() => setDialog({ kind: "amend" })}
+                variant="secondary"
+                className="pay-btn-sm"
+                onClick={() => setDialog({ kind: "salary" })}
               >
-                Amend {name}'s slip
+                Set or change salary
               </Button>
             </div>
-          )}
-          <h3>This month, item by item</h3>
-          <ItemsTable items={calc.items} actions={itemActions} />
-
-          <h3>Salary</h3>
-          <ul className="pay-history-list">
-            {q.data.contracts.map((k) => (
-              <li key={k.id} className={k.withdrawn_at ? "withdrawn" : ""}>
-                <span>
-                  From {fullDayLabel(k.effective_from)}:{" "}
-                  <strong>{rupees(k.base_salary)}</strong> a month ·{" "}
-                  {k.salary_type}
-                  {!k.payroll_included && " · not on payroll"}
-                  {k.remarks && <small>{k.remarks}</small>}
-                  {k.withdrawn_at && (
-                    <small>Withdrawn {date(k.withdrawn_at)}</small>
+            <ul className="pay-history-list">
+              {q.data.contracts.map((k) => (
+                <li key={k.id} className={k.withdrawn_at ? "withdrawn" : ""}>
+                  <span>
+                    From {fullDayLabel(k.effective_from)}:{" "}
+                    <strong>{rupees(k.base_salary)}</strong> a month ·{" "}
+                    {k.salary_type}
+                    {!k.payroll_included && " · not on payroll"}
+                    {k.remarks && <small>{k.remarks}</small>}
+                    {k.withdrawn_at && (
+                      <small>Withdrawn {date(k.withdrawn_at)}</small>
+                    )}
+                  </span>
+                  {!k.withdrawn_at && (
+                    <Button
+                      variant="secondary"
+                      className="pay-btn-sm"
+                      onClick={() => setDialog({ kind: "withdraw", id: k.id })}
+                    >
+                      Withdraw
+                    </Button>
                   )}
-                </span>
-                {!k.withdrawn_at && (
-                  <Button
-                    variant="secondary"
-                    onClick={() => setDialog({ kind: "withdraw", id: k.id })}
-                  >
-                    Withdraw
-                  </Button>
-                )}
-              </li>
-            ))}
-            {!q.data.contracts.length && <li>No salary entered yet.</li>}
-          </ul>
-          <Button
-            variant="secondary"
-            onClick={() => setDialog({ kind: "salary" })}
-          >
-            Set or change salary
-          </Button>
+                </li>
+              ))}
+              {!q.data.contracts.length && (
+                <li className="pay-history-empty">No salary entered yet.</li>
+              )}
+            </ul>
 
-          <h3>Every month</h3>
-          <ul className="pay-history-list">
-            {q.data.recurring.map((r) => (
-              <li key={r.id}>
-                <span>
-                  {r.kind === "allowance" ? "Allowance" : "Deduction"}:{" "}
-                  <strong>{r.label}</strong> {rupees(r.amount)} · from{" "}
-                  {monthLabel(r.start_month)}
-                  {r.end_month ? ` to ${monthLabel(r.end_month)}` : ""}
-                </span>
-                {!r.end_month && (
-                  <Button
-                    variant="secondary"
-                    onClick={() => setDialog({ kind: "end", id: r.id })}
+            <div className="pay-file__head">
+              <h3>Every month</h3>
+              <small>Allowances and deductions repeated each month</small>
+            </div>
+            <ul className="pay-history-list">
+              {q.data.recurring.map((r) => (
+                <li key={r.id}>
+                  <span>
+                    {r.kind === "allowance" ? "Allowance" : "Deduction"}:{" "}
+                    <strong>{r.label}</strong> {rupees(r.amount)} · from{" "}
+                    {monthLabel(r.start_month)}
+                    {r.end_month ? ` to ${monthLabel(r.end_month)}` : ""}
+                  </span>
+                  {!r.end_month && (
+                    <Button
+                      variant="secondary"
+                      className="pay-btn-sm"
+                      onClick={() => setDialog({ kind: "end", id: r.id })}
+                    >
+                      End
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <form className="pay-inline-form" onSubmit={addRecurring}>
+              <fieldset disabled={busy}>
+                <legend>Add an item every month</legend>
+                <div className="pay-inline-grid recurring">
+                  <Field label="Kind">
+                    <select
+                      value={recurring.kind}
+                      onChange={(e) =>
+                        setRecurring({ ...recurring, kind: e.target.value })
+                      }
+                    >
+                      <option value="allowance">Allowance</option>
+                      <option value="deduction">Deduction</option>
+                    </select>
+                  </Field>
+                  <Field label="Name">
+                    <input
+                      placeholder="e.g. Fuel"
+                      required
+                      minLength={2}
+                      maxLength={60}
+                      value={recurring.label}
+                      onChange={(e) =>
+                        setRecurring({ ...recurring, label: e.target.value })
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label={
+                      <>
+                        Amount<span className="visually-hidden"> (Rs)</span>
+                      </>
+                    }
+                    prefix="Rs"
                   >
-                    End
+                    <input
+                      inputMode="decimal"
+                      placeholder="e.g. 5000"
+                      required
+                      pattern="\d{1,8}(\.\d{1,2})?"
+                      value={recurring.amount}
+                      onChange={(e) =>
+                        setRecurring({ ...recurring, amount: e.target.value })
+                      }
+                    />
+                  </Field>
+                  <Field label="First month">
+                    <input
+                      type="month"
+                      required
+                      value={recurring.start_month}
+                      onChange={(e) =>
+                        setRecurring({
+                          ...recurring,
+                          start_month: e.target.value,
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field label="Last month (optional)">
+                    <input
+                      type="month"
+                      value={recurring.end_month}
+                      onChange={(e) =>
+                        setRecurring({
+                          ...recurring,
+                          end_month: e.target.value,
+                        })
+                      }
+                    />
+                  </Field>
+                  <Button type="submit" className="pay-inline-submit">
+                    Add
                   </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-          <form className="pay-inline-form" onSubmit={addRecurring}>
-            <fieldset disabled={busy}>
-              <select
-                aria-label="Kind"
-                value={recurring.kind}
-                onChange={(e) =>
-                  setRecurring({ ...recurring, kind: e.target.value })
-                }
-              >
-                <option value="allowance">Allowance</option>
-                <option value="deduction">Deduction</option>
-              </select>
-              <input
-                aria-label="Name"
-                placeholder="Name (e.g. Fuel)"
-                required
-                minLength={2}
-                maxLength={60}
-                value={recurring.label}
-                onChange={(e) =>
-                  setRecurring({ ...recurring, label: e.target.value })
-                }
-              />
-              <input
-                aria-label="Amount (Rs)"
-                placeholder="Amount (Rs)"
-                inputMode="decimal"
-                required
-                pattern="\d{1,8}(\.\d{1,2})?"
-                value={recurring.amount}
-                onChange={(e) =>
-                  setRecurring({ ...recurring, amount: e.target.value })
-                }
-              />
-              <input
-                aria-label="First month"
-                type="month"
-                required
-                value={recurring.start_month}
-                onChange={(e) =>
-                  setRecurring({ ...recurring, start_month: e.target.value })
-                }
-              />
-              <input
-                aria-label="Last month (optional)"
-                type="month"
-                value={recurring.end_month}
-                onChange={(e) =>
-                  setRecurring({ ...recurring, end_month: e.target.value })
-                }
-              />
-              <Button type="submit">Add</Button>
-            </fieldset>
-          </form>
+                </div>
+              </fieldset>
+            </form>
 
-          <h3>One-time items for {monthLabel(month)}</h3>
-          <ul className="pay-history-list">
-            {q.data.adjustments.map((a) => (
-              <li key={a.id} className={a.voided_at ? "withdrawn" : ""}>
-                <span>
-                  <strong>
-                    {ADJUSTMENT_KINDS.find(([k]) => k === a.kind)?.[1]}
-                  </strong>{" "}
-                  {a.kind === "waiver"
-                    ? `${a.waiver_rule.replace("_", " ")} on ${fullDayLabel(a.waiver_day)}`
-                    : rupees(a.amount)}
-                  <small>
-                    {a.reason}
-                    {a.reference && ` · Ref ${a.reference}`}
-                    {a.voided_at && ` · Voided: ${a.void_reason}`}
-                  </small>
-                </span>
-                {!a.voided_at && (
-                  <Button
-                    variant="secondary"
-                    onClick={() => setDialog({ kind: "void", id: a.id })}
+            <div className="pay-file__head">
+              <h3>One-time items for {monthLabel(month)}</h3>
+              <small>Bonuses, advances and other single amounts</small>
+            </div>
+            <ul className="pay-history-list">
+              {q.data.adjustments.map((a) => (
+                <li key={a.id} className={a.voided_at ? "withdrawn" : ""}>
+                  <span>
+                    <strong>
+                      {ADJUSTMENT_KINDS.find(([k]) => k === a.kind)?.[1]}
+                    </strong>{" "}
+                    {a.kind === "waiver"
+                      ? `${a.waiver_rule.replace("_", " ")} on ${fullDayLabel(a.waiver_day)}`
+                      : rupees(a.amount)}
+                    <small>
+                      {a.reason}
+                      {a.reference && ` · Ref ${a.reference}`}
+                      {a.voided_at && ` · Voided: ${a.void_reason}`}
+                    </small>
+                  </span>
+                  {!a.voided_at && (
+                    <Button
+                      variant="secondary"
+                      className="pay-btn-sm"
+                      onClick={() => setDialog({ kind: "void", id: a.id })}
+                    >
+                      Void
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <form className="pay-inline-form" onSubmit={addItem}>
+              <fieldset disabled={busy}>
+                <legend>Add a one-time item</legend>
+                <div className="pay-inline-grid one-time">
+                  <Field label="Item">
+                    <select
+                      value={item.kind}
+                      onChange={(e) =>
+                        setItem({ ...item, kind: e.target.value })
+                      }
+                    >
+                      {ADJUSTMENT_KINDS.filter(([k]) => k !== "waiver").map(
+                        ([key, label]) => (
+                          <option key={key} value={key}>
+                            {label}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  </Field>
+                  <Field
+                    label={
+                      <>
+                        Amount<span className="visually-hidden"> (Rs)</span>
+                      </>
+                    }
+                    prefix="Rs"
                   >
-                    Void
+                    <input
+                      inputMode="decimal"
+                      placeholder="e.g. 5000"
+                      required
+                      pattern="\d{1,8}(\.\d{1,2})?"
+                      value={item.amount}
+                      onChange={(e) =>
+                        setItem({ ...item, amount: e.target.value })
+                      }
+                    />
+                  </Field>
+                  <Field label="Reason">
+                    <input
+                      placeholder="Why this amount"
+                      required
+                      minLength={3}
+                      maxLength={300}
+                      value={item.reason}
+                      onChange={(e) =>
+                        setItem({ ...item, reason: e.target.value })
+                      }
+                    />
+                  </Field>
+                  <Field label="Reference (optional)">
+                    <input
+                      maxLength={80}
+                      value={item.reference}
+                      onChange={(e) =>
+                        setItem({ ...item, reference: e.target.value })
+                      }
+                    />
+                  </Field>
+                  <Button type="submit" className="pay-inline-submit">
+                    Add
                   </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-          <form className="pay-inline-form" onSubmit={addItem}>
-            <fieldset disabled={busy}>
-              <select
-                aria-label="Item"
-                value={item.kind}
-                onChange={(e) => setItem({ ...item, kind: e.target.value })}
-              >
-                {ADJUSTMENT_KINDS.filter(([k]) => k !== "waiver").map(
-                  ([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ),
-                )}
-              </select>
-              <input
-                aria-label="Amount (Rs)"
-                placeholder="Amount (Rs)"
-                inputMode="decimal"
-                required
-                pattern="\d{1,8}(\.\d{1,2})?"
-                value={item.amount}
-                onChange={(e) => setItem({ ...item, amount: e.target.value })}
-              />
-              <input
-                aria-label="Reason"
-                placeholder="Reason"
-                required
-                minLength={3}
-                maxLength={300}
-                value={item.reason}
-                onChange={(e) => setItem({ ...item, reason: e.target.value })}
-              />
-              <input
-                aria-label="Reference (optional)"
-                placeholder="Reference (optional)"
-                maxLength={80}
-                value={item.reference}
-                onChange={(e) =>
-                  setItem({ ...item, reference: e.target.value })
-                }
-              />
-              <Button type="submit">Add</Button>
-            </fieldset>
-          </form>
+                </div>
+              </fieldset>
+            </form>
 
-          <h3>Payroll history</h3>
-          <ul className="pay-history-list compact">
-            {q.data.history.map((h, n) => (
-              <li key={n}>
-                <span>
-                  <strong>
-                    {h.action.replace("payroll.", "").replace(/_/g, " ")}
-                  </strong>
-                  {h.month && ` · ${monthLabel(h.month)}`} · {h.by || "—"} ·{" "}
-                  {date(h.at)}
-                  {h.reason && <small>{h.reason}</small>}
-                </span>
-              </li>
-            ))}
-            {!q.data.history.length && <li>No payroll changes yet.</li>}
-          </ul>
-        </div>
-      )}
+            <div className="pay-file__head">
+              <h3>Payroll history</h3>
+            </div>
+            <ul className="pay-history-list compact">
+              {q.data.history.map((h, n) => (
+                <li key={n}>
+                  <span>
+                    <strong>
+                      {h.action.replace("payroll.", "").replace(/_/g, " ")}
+                    </strong>
+                    {h.month && ` · ${monthLabel(h.month)}`} · {h.by || "—"} ·{" "}
+                    {date(h.at)}
+                    {h.reason && <small>{h.reason}</small>}
+                  </span>
+                </li>
+              ))}
+              {!q.data.history.length && (
+                <li className="pay-history-empty">No payroll changes yet.</li>
+              )}
+            </ul>
+          </div>
+        )}
+      </div>
       {dialog?.kind === "salary" && (
-        <Modal title={`Salary for ${name}`} onClose={() => setDialog(null)}>
+        <Modal
+          title={`Salary for ${name}`}
+          subtitle="A new salary applies from its date. The current one stays in the history."
+          onClose={() => setDialog(null)}
+          className="pay-sheet pay-sheet--md"
+        >
           <SalaryForm
             onSubmit={(body) => post(`${base}/salary`, body, "Salary saved")}
             onCancel={() => setDialog(null)}

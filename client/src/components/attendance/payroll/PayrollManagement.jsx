@@ -1,6 +1,13 @@
 import { useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  CalendarRange,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Scale,
+  Users,
+} from "lucide-react";
 import { currentMonth, monthLabel, shiftMonth } from "../../../lib/payroll";
 import PayrollMonth from "./PayrollMonth";
 import PayrollSalaries from "./PayrollSalaries";
@@ -17,6 +24,20 @@ export const payrollViews = [
   ["rules", "Attendance rules"],
   ["slips", "Salary slips & history"],
 ];
+const VIEW_ICONS = {
+  month: CalendarRange,
+  salaries: Users,
+  rules: Scale,
+  slips: FileText,
+};
+// Browsers without a month picker (Safari on a Mac) show the input as plain
+// text, so the month is also written out there; elsewhere it would repeat.
+const monthPicker = (() => {
+  if (typeof document === "undefined") return true;
+  const input = document.createElement("input");
+  input.setAttribute("type", "month");
+  return input.type === "month";
+})();
 export default function PayrollManagement() {
   const [params, setParams] = useSearchParams();
   const view = payrollViews.some(([key]) => key === params.get("view"))
@@ -40,7 +61,7 @@ export default function PayrollManagement() {
   return (
     <div className="payroll">
       <header className="pay-head">
-        <div>
+        <div className="pay-head__text">
           <p className="pay-eyebrow">Attendance management</p>
           <h2>Salary &amp; payroll</h2>
           <p className="field-hint">
@@ -68,7 +89,7 @@ export default function PayrollManagement() {
                 }
               />
             </label>
-            <strong>{monthLabel(month)}</strong>
+            {!monthPicker && <strong>{monthLabel(month)}</strong>}
             <button
               type="button"
               aria-label="Next month"
@@ -80,18 +101,22 @@ export default function PayrollManagement() {
         )}
       </header>
       <div className="pay-views" role="tablist" aria-label="Payroll sections">
-        {payrollViews.map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={view === key}
-            className={view === key ? "active" : ""}
-            onClick={() => set({ view: key, employee: null })}
-          >
-            {label}
-          </button>
-        ))}
+        {payrollViews.map(([key, label]) => {
+          const Icon = VIEW_ICONS[key];
+          return (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={view === key}
+              className={view === key ? "active" : ""}
+              onClick={() => set({ view: key, employee: null })}
+            >
+              <Icon size={16} aria-hidden="true" />
+              {label}
+            </button>
+          );
+        })}
       </div>
       {future && view === "month" && (
         <p className="pay-note" role="status">

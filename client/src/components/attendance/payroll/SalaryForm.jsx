@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { todayPk } from "../../../lib/calendar";
-import { Button, ErrorBox } from "../../common/UI";
+import { Field, SheetFooter, Switch } from "./PayrollParts";
 // A salary from a date (update 105). Earlier salaries stay in the history;
 // a date inside a finalized month is refused by the CRM.
 export default function SalaryForm({ onSubmit, onCancel }) {
@@ -35,72 +35,64 @@ export default function SalaryForm({ onSubmit, onCancel }) {
       setBusy(false);
     }
   }
-  const set = (key) => (e) =>
-    setForm({
-      ...form,
-      [key]: e.target.type === "checkbox" ? e.target.checked : e.target.value,
-    });
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   return (
     <form className="pay-form" onSubmit={submit}>
-      <fieldset disabled={busy} className="form-grid">
-        <label>
-          Monthly salary (PKR)
-          <input
-            inputMode="decimal"
-            required
-            placeholder="e.g. 60000"
-            value={form.base_salary}
-            onChange={set("base_salary")}
-          />
-        </label>
-        <label>
-          Effective from
-          <input
-            type="date"
-            required
-            value={form.effective_from}
-            onChange={set("effective_from")}
-          />
-        </label>
-        <label>
-          Salary type
+      <fieldset disabled={busy} className="pay-sheet-body pay-stack">
+        <div className="pay-grid">
+          <Field
+            label="Monthly salary (PKR)"
+            prefix="Rs"
+            hint="Before any deductions."
+          >
+            <input
+              inputMode="decimal"
+              required
+              placeholder="60000"
+              value={form.base_salary}
+              onChange={set("base_salary")}
+            />
+          </Field>
+          <Field
+            label="Effective from"
+            hint="Earlier salaries stay in the history."
+          >
+            <input
+              type="date"
+              required
+              value={form.effective_from}
+              onChange={set("effective_from")}
+            />
+          </Field>
+        </div>
+        <Field label="Salary type">
           <select value={form.salary_type} onChange={set("salary_type")}>
             <option value="monthly">Monthly</option>
             <option value="fixed">Fixed</option>
             <option value="commission">Commission-based (basic part)</option>
           </select>
-        </label>
-        <label className="pay-check">
-          <input
-            type="checkbox"
-            checked={form.payroll_included}
-            onChange={set("payroll_included")}
-          />
-          Include in monthly payroll
-        </label>
-        <label className="span-2">
-          Remarks (optional)
+        </Field>
+        <Switch
+          checked={form.payroll_included}
+          onChange={(value) => setForm({ ...form, payroll_included: value })}
+          label="Include in monthly payroll"
+          description="When off, the salary is kept on file but this employee is left out of payroll."
+        />
+        <Field label="Remarks (optional)">
           <input
             maxLength={300}
+            placeholder="e.g. Annual increment"
             value={form.remarks}
             onChange={set("remarks")}
           />
-        </label>
+        </Field>
       </fieldset>
-      <ErrorBox error={error} />
-      <footer className="review-buttons">
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={busy}
-          onClick={onCancel}
-        >
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy ? "Saving…" : "Save salary"}
-        </Button>
-      </footer>
+      <SheetFooter
+        error={error}
+        busy={busy}
+        onCancel={onCancel}
+        submit="Save salary"
+      />
     </form>
   );
 }

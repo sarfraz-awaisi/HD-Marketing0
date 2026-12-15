@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Wallet } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Wallet } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api, date, retryQuery } from "../../lib/api";
 import {
@@ -86,13 +86,22 @@ export default function MySalary() {
   const r = d?.rules;
   return (
     <section
-      className="panel my-salary"
+      className="panel pay-panel my-salary"
       id="salary"
       aria-labelledby="salary-title"
     >
-      <div className="panel-heading">
-        <h2 id="salary-title">Salary</h2>
-        <Wallet size={20} />
+      <div className="pay-panel__head">
+        <div className="pay-title-icon">
+          <span aria-hidden="true">
+            <Wallet size={18} strokeWidth={1.8} />
+          </span>
+          <div>
+            <h2 id="salary-title">Salary</h2>
+            <p className="pay-panel__lead">
+              Your attendance allowances this month and your salary slips.
+            </p>
+          </div>
+        </div>
       </div>
       <div className="pay-month compact" role="group" aria-label="Month">
         <button
@@ -100,7 +109,7 @@ export default function MySalary() {
           aria-label="Previous month"
           onClick={() => setMonth(shiftMonth(month, -1))}
         >
-          ‹
+          <ChevronLeft size={16} aria-hidden="true" />
         </button>
         <strong>{monthLabel(month)}</strong>
         <button
@@ -109,14 +118,14 @@ export default function MySalary() {
           disabled={month >= currentMonth()}
           onClick={() => setMonth(shiftMonth(month, 1))}
         >
-          ›
+          <ChevronRight size={16} aria-hidden="true" />
         </button>
         <Provisional show={d?.provisional} />
       </div>
       {q.isLoading && <Loader rows={3} />}
       {q.error && <ErrorBox error={q.error.message} />}
       {d && !r && (
-        <p className="field-hint">
+        <p className="pay-off-note">
           No attendance rules apply to {monthLabel(month)}: attendance does not
           change your pay this month.
         </p>
@@ -227,9 +236,11 @@ export default function MySalary() {
               <Money value={s.net} strong />
               <Button
                 variant="secondary"
+                className="pay-btn-sm"
                 disabled={busy === s.id}
                 onClick={() => get(s)}
               >
+                <Download size={15} aria-hidden="true" />
                 {busy === s.id ? "Preparing…" : "Download PDF"}
               </Button>
             </li>

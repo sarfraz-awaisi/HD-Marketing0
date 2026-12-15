@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Check, Search } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, retryQuery } from "../../../lib/api";
 import {
@@ -195,25 +196,47 @@ export default function PayrollMonth({ month, openEmployee }) {
   ];
   return (
     <>
-      <section className="pay-cards" aria-label="Payroll summary">
-        {[
-          ["Employees", t.employees ?? 0],
-          ["Gross pay", <Money key="g" value={t.gross} />],
-          ["Deductions", <Money key="d" value={t.deductions} />],
-          ["Net pay", <Money key="n" value={t.net} strong />, "gold"],
-          ["Over late allowance", t.over_late ?? 0],
-          ["Over leave allowance", t.over_leave ?? 0],
-          ["Need attention", t.blocking ?? 0, t.blocking ? "warn" : ""],
-          ["Slips issued", data.slips ?? 0],
-        ].map(([label, value, tone]) => (
-          <div key={label} className={`pay-card ${tone || ""}`}>
-            <span>{label}</span>
-            <strong>{value}</strong>
-          </div>
-        ))}
+      <section className="pay-summary-block" aria-label="Payroll summary">
+        <div className="pay-cards">
+          {[
+            ["Employees", t.employees ?? 0],
+            ["Gross pay", <Money key="g" value={t.gross} />],
+            ["Deductions", <Money key="d" value={t.deductions} />],
+            ["Net pay", <Money key="n" value={t.net} strong />, "gold"],
+          ].map(([label, value, tone]) => (
+            <div key={label} className={`pay-card ${tone || ""}`}>
+              <span>{label}</span>
+              <strong>{value}</strong>
+            </div>
+          ))}
+        </div>
+        <div className="pay-stats">
+          {[
+            [
+              "Over late allowance",
+              t.over_late ?? 0,
+              t.over_late ? "gold" : "",
+            ],
+            [
+              "Over leave allowance",
+              t.over_leave ?? 0,
+              t.over_leave ? "gold" : "",
+            ],
+            ["Need attention", t.blocking ?? 0, t.blocking ? "warn" : ""],
+            ["Slips issued", data.slips ?? 0, data.slips ? "ok" : ""],
+          ].map(([label, value, tone]) => (
+            <div key={label} className={`pay-stat ${tone}`}>
+              <strong>{value}</strong>
+              <span>{label}</span>
+            </div>
+          ))}
+        </div>
       </section>
-      <section className="panel pay-run" aria-labelledby="pay-run-title">
-        <div className="panel-heading">
+      <section
+        className="panel pay-panel pay-run"
+        aria-labelledby="pay-run-title"
+      >
+        <div className="pay-panel__head">
           <h3 id="pay-run-title">
             Payroll for {monthLabel(month)} <Provisional show={provisional} />
           </h3>
@@ -221,127 +244,147 @@ export default function PayrollMonth({ month, openEmployee }) {
             {runStatusLabel(run?.status)}
           </span>
         </div>
-        <ol className="pay-steps">
+        <ol className="pay-steps" aria-label="Payroll steps">
           {RUN_STEPS.map(([key, label], n) => (
             <li
               key={key}
               className={n < step ? "done" : n === step ? "current" : ""}
+              aria-current={n === step ? "step" : undefined}
             >
-              {label}
+              <span className="pay-steps__dot" aria-hidden="true">
+                {n < step ? <Check size={13} strokeWidth={3} /> : n + 1}
+              </span>
+              <span className="pay-steps__label">{label}</span>
             </li>
           ))}
         </ol>
         <ErrorBox error={error} />
-        <div className="pay-actions">
-          {!run && (
-            <Button
-              disabled={busy || month > currentMonth()}
-              onClick={() =>
-                act(
-                  "/admin/attendance/payroll/runs",
-                  { month },
-                  "Payroll started as a draft",
-                )
-              }
-            >
-              Start payroll for {monthLabel(month)}
-            </Button>
-          )}
-          {run && ["draft", "review"].includes(run.status) && (
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() =>
-                act(
-                  `/admin/attendance/payroll/runs/${run.id}/recalculate`,
-                  { version: run.version },
-                  "Recalculated from today's attendance",
-                )
-              }
-            >
-              Recalculate
-            </Button>
-          )}
-          {run?.status === "draft" && (
-            <>
+        <div className="pay-next">
+          <p className="pay-next__text">
+            {!run &&
+              "Starting a payroll takes a copy of each employee's figures. Nothing is paid or sent until it is finalized."}
+            {run?.status === "draft" &&
+              "Draft: recalculate as attendance changes, then review absences, corrections and adjustments."}
+            {run?.status === "review" &&
+              "Attendance review: resolve each employee's issues (open an employee). Ready for approval needs none left."}
+            {run?.status === "ready" &&
+              "Ready for approval: finalizing issues each employee's salary slip and tells them it is ready (without amounts)."}
+            {run?.status === "finalized" &&
+              "Finalized: changes for this month are amendments, each with a reason, issuing a new slip version."}
+            {run?.status === "locked" &&
+              "Locked: amendments need an approval reference."}
+            {run?.status === "cancelled" &&
+              "Cancelled: this payroll was set aside."}
+          </p>
+          <div className="pay-actions">
+            {!run && (
               <Button
-                disabled={busy}
-                onClick={() => move("review", "Moved to attendance review")}
+                disabled={busy || month > currentMonth()}
+                onClick={() =>
+                  act(
+                    "/admin/attendance/payroll/runs",
+                    { month },
+                    "Payroll started as a draft",
+                  )
+                }
               >
-                Start attendance review
+                Start payroll for {monthLabel(month)}
               </Button>
-              <Button
-                variant="danger"
-                disabled={busy}
-                onClick={() => setDialog({ kind: "cancel" })}
-              >
-                Cancel payroll
-              </Button>
-            </>
-          )}
-          {run?.status === "review" && (
-            <>
+            )}
+            {run && ["draft", "review"].includes(run.status) && (
               <Button
                 variant="secondary"
                 disabled={busy}
-                onClick={() => move("draft", "Back to draft")}
+                onClick={() =>
+                  act(
+                    `/admin/attendance/payroll/runs/${run.id}/recalculate`,
+                    { version: run.version },
+                    "Recalculated from today's attendance",
+                  )
+                }
               >
-                Back to draft
+                Recalculate
               </Button>
+            )}
+            {run?.status === "draft" && (
+              <>
+                <Button
+                  disabled={busy}
+                  onClick={() => move("review", "Moved to attendance review")}
+                >
+                  Start attendance review
+                </Button>
+                <Button
+                  variant="danger"
+                  disabled={busy}
+                  onClick={() => setDialog({ kind: "cancel" })}
+                >
+                  Cancel payroll
+                </Button>
+              </>
+            )}
+            {run?.status === "review" && (
+              <>
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => move("draft", "Back to draft")}
+                >
+                  Back to draft
+                </Button>
+                <Button
+                  disabled={busy}
+                  onClick={() => move("ready", "Ready for approval")}
+                >
+                  Ready for approval
+                </Button>
+              </>
+            )}
+            {run?.status === "ready" && (
+              <>
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => move("review", "Back to attendance review")}
+                >
+                  Back to review
+                </Button>
+                <Button
+                  disabled={busy || provisional}
+                  title={provisional ? "Finalize after the month is over" : ""}
+                  onClick={() => setDialog({ kind: "finalize" })}
+                >
+                  Finalize and issue slips
+                </Button>
+              </>
+            )}
+            {run?.status === "finalized" && (
               <Button
                 disabled={busy}
-                onClick={() => move("ready", "Ready for approval")}
+                onClick={() => setDialog({ kind: "lock" })}
               >
-                Ready for approval
+                Lock {monthLabel(month)}
               </Button>
-            </>
-          )}
-          {run?.status === "ready" && (
-            <>
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => move("review", "Back to attendance review")}
-              >
-                Back to review
-              </Button>
-              <Button
-                disabled={busy || provisional}
-                title={provisional ? "Finalize after the month is over" : ""}
-                onClick={() => setDialog({ kind: "finalize" })}
-              >
-                Finalize and issue slips
-              </Button>
-            </>
-          )}
-          {run?.status === "finalized" && (
-            <Button disabled={busy} onClick={() => setDialog({ kind: "lock" })}>
-              Lock {monthLabel(month)}
-            </Button>
-          )}
+            )}
+          </div>
         </div>
-        <p className="field-hint">
-          {!run &&
-            "Starting a payroll takes a copy of each employee's figures. Nothing is paid or sent until it is finalized."}
-          {run?.status === "draft" &&
-            "Draft: recalculate as attendance changes, then review absences, corrections and adjustments."}
-          {run?.status === "review" &&
-            "Attendance review: resolve each employee's issues (open an employee). Ready for approval needs none left."}
-          {run?.status === "ready" &&
-            "Ready for approval: finalizing issues each employee's salary slip and tells them it is ready (without amounts)."}
-          {run?.status === "finalized" &&
-            "Finalized: changes for this month are amendments, each with a reason, issuing a new slip version."}
-          {run?.status === "locked" &&
-            "Locked: amendments need an approval reference."}
-        </p>
       </section>
-      <section className="panel" aria-labelledby="pay-people-title">
-        <div className="panel-heading">
-          <h3 id="pay-people-title">Employees</h3>
+      <section className="panel pay-panel" aria-labelledby="pay-people-title">
+        <div className="pay-panel__head">
+          <div>
+            <h3 id="pay-people-title">Employees</h3>
+            <p className="pay-panel__lead">
+              Each employee once. Open a name for every amount, explained.
+            </p>
+          </div>
+          <span className="pay-count">
+            {shown.length} of {rows.length}
+          </span>
         </div>
         <div className="pay-filters">
-          <label>
+          <label className="pay-search">
             <span className="visually-hidden">Search</span>
+            <Search size={16} aria-hidden="true" />
             <input
               type="search"
               placeholder="Search name or ID"
@@ -349,7 +392,7 @@ export default function PayrollMonth({ month, openEmployee }) {
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
-          <label>
+          <label className="pay-select">
             <span className="visually-hidden">Department</span>
             <select
               value={department}
@@ -375,46 +418,62 @@ export default function PayrollMonth({ month, openEmployee }) {
             ))}
           </div>
         </div>
-        <Table
-          columns={columns}
-          rows={shown}
-          empty={
-            rows.length
-              ? "No employee matches these filters."
-              : "No one is on payroll this month. Enter salaries under Employee salaries (payroll on) for employees with attendance this month."
-          }
-        />
+        <div className="pay-table">
+          <Table
+            columns={columns}
+            rows={shown}
+            empty={
+              rows.length
+                ? "No employee matches these filters."
+                : "No one is on payroll this month. Enter salaries under Employee salaries (payroll on) for employees with attendance this month."
+            }
+          />
+        </div>
       </section>
       {dialog?.kind === "finalize" && (
         <Modal
           title={`Finalize ${monthLabel(month)}?`}
           onClose={() => !busy && setDialog(null)}
+          className="pay-sheet pay-sheet--sm"
         >
-          <p>
-            This issues a salary slip to each of the {t.employees} employees for
-            a total net pay of <Money value={t.net} strong />. The CRM first
-            checks that attendance, salaries and rules have not changed since
-            the payroll was made ready.
-          </p>
-          <ErrorBox error={error} />
-          <footer className="review-buttons">
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => setDialog(null)}
-            >
-              Not yet
-            </Button>
-            <Button
-              disabled={busy}
-              onClick={() =>
-                move("finalized", "Payroll finalized: slips issued").catch(
-                  () => {},
-                )
-              }
-            >
-              {busy ? "Finalizing…" : "Finalize and issue slips"}
-            </Button>
+          <div className="pay-sheet-body pay-stack">
+            <div className="pay-confirm-total">
+              <span>
+                {t.employees} employee{t.employees === 1 ? "" : "s"} · total net
+                pay
+              </span>
+              <Money value={t.net} strong />
+            </div>
+            <p>
+              This issues a salary slip to each employee and tells them it is
+              ready. The CRM first checks that attendance, salaries and rules
+              have not changed since the payroll was made ready.
+            </p>
+          </div>
+          <footer className="pay-sheet-footer">
+            <ErrorBox error={error} />
+            <div className="pay-sheet-footer__row">
+              <span />
+              <div className="pay-sheet-footer__actions">
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => setDialog(null)}
+                >
+                  Not yet
+                </Button>
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    move("finalized", "Payroll finalized: slips issued").catch(
+                      () => {},
+                    )
+                  }
+                >
+                  {busy ? "Finalizing…" : "Finalize and issue slips"}
+                </Button>
+              </div>
+            </div>
           </footer>
         </Modal>
       )}
