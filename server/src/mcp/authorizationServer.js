@@ -24,16 +24,19 @@ export const mayConnect = (account) =>
   Boolean(account?.active && CONNECT_ROLES.includes(account.role));
 
 // Every registering client: Claude's callback (or, when allowed, a loopback
-// one), no client secret, the authorization code and refresh grants only.
+// one), the authorization code and refresh grants only. A client may be
+// public (no secret) or hold a secret the provider issues; PKCE S256 is
+// required either way, so a secret alone never yields a token.
+export const CLIENT_AUTH_METHODS = ["none", "client_secret_post", "client_secret_basic"];
 function checkClient(config, metadata) {
   const uris = metadata.redirect_uris ?? [];
   if (!uris.length || uris.some((u) => !redirectAllowed(config, u)))
     throw new errors.InvalidRedirectUri(
       "Only Claude's callback address can be registered with this CRM.",
     );
-  if (metadata.token_endpoint_auth_method !== "none")
+  if (!CLIENT_AUTH_METHODS.includes(metadata.token_endpoint_auth_method))
     throw new errors.InvalidClientMetadata(
-      "token_endpoint_auth_method must be none",
+      "token_endpoint_auth_method must be none, client_secret_post or client_secret_basic",
     );
   if (
     (metadata.grant_types ?? []).some(
@@ -73,7 +76,7 @@ export async function createAuthorizationServer(db, config) {
     claims: { openid: ["sub"] },
     scopes: ["openid", "offline_access"],
     responseTypes: ["code"],
-    clientAuthMethods: ["none"],
+    clientAuthMethods: CLIENT_AUTH_METHODS,
     clientDefaults: {
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
@@ -177,5 +180,26 @@ export async function createAuthorizationServer(db, config) {
   // X-Forwarded-Proto itself from MCP_PUBLIC_URL before any request reaches
   // the provider (see index.js), so nothing a client sends chooses them.
   provider.proxy = true;
+  // A refused registration is one structured log line (no secrets): what
+  // the client asked for and why it was refused.
+  provider.on("registration_create.error", (ctx, error) =>
+    process.env.NODE_ENV === "production" &&
+    console.log(
+      JSON.stringify({
+        event: "mcp_registration_refused",
+        at: new Date().toISOString(),
+        error: error?.error ?? error?.name,
+        detail: String(error?.error_description ?? error?.message ?? "").slice(0, 300),
+        client_name: String(ctx.oidc?.body?.client_name ?? "").slice(0, 100),
+        auth_method: ctx.oidc?.body?.token_endpoint_auth_method ?? null,
+        redirect_uris: (Array.isArray(ctx.oidc?.body?.redirect_uris) ? ctx.oidc.body.redirect_uris : [])
+          .slice(0, 5)
+          .map((u) => String(u).slice(0, 200)),
+        grant_types: ctx.oidc?.body?.grant_types ?? null,
+        response_types: ctx.oidc?.body?.response_types ?? null,
+        keys: Object.keys(ctx.oidc?.body ?? {}).slice(0, 30),
+      }),
+    ),
+  );
   return provider;
 }

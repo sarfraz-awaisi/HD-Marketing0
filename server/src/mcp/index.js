@@ -413,18 +413,39 @@ export function claudeConnector(db, { config, limits }) {
   // ------------------------------- the authorization server's endpoints
   const ROUTES =
     /^\/(authorize(\/[A-Za-z0-9_-]{1,64})?|token|register|revoke|jwks|\.well-known\/(openid-configuration|oauth-authorization-server))$/;
-  // RFC 6749 section 3.3: a sign-in request that names no scope gets the
-  // default one, CRM reports (the provider would otherwise grant nothing).
+  // RFC 6749 section 3.3: scope values the CRM does not know (a client's
+  // own names) are left out, and a sign-in request that names no CRM scope
+  // gets the default one, CRM reports (the provider would otherwise grant
+  // nothing). What is granted is still decided on the approval page.
+  const KNOWN_SCOPES = new Set(["openid", "offline_access", ...Object.keys(SCOPES)]);
   const defaultScope = (req, _res, next) => {
     if (req.method === "GET" && req.path === "/authorize") {
       const url = new URL(req.url, config.publicUrl);
-      if (!url.searchParams.get("scope")) {
-        url.searchParams.set("scope", "crm.read");
+      const asked = String(url.searchParams.get("scope") ?? "")
+        .split(" ")
+        .filter((s) => KNOWN_SCOPES.has(s));
+      if (!asked.some((s) => s in SCOPES)) asked.push("crm.read");
+      const scope = [...new Set(asked)].join(" ");
+      if (scope !== url.searchParams.get("scope")) {
+        url.searchParams.set("scope", scope);
         req.url = url.pathname + url.search;
         req.originalUrl = config.issuerPath + req.url;
       }
     }
     next();
+  };
+  // RFC 7591 section 2: a registering client may name the scopes it wants.
+  // Claude names its own; the CRM ignores them (scopes are chosen on the
+  // approval page), instead of refusing the registration.
+  const registrationJson = express.json({ limit: "16kb" });
+  const registrationScope = (req, res, next) => {
+    if (req.method !== "POST" || req.path !== "/register") return next();
+    registrationJson(req, res, (error) => {
+      if (error) return next(error);
+      if (req.body && typeof req.body === "object" && !Array.isArray(req.body))
+        delete req.body.scope;
+      next();
+    });
   };
   router.use(
     config.issuerPath,
@@ -435,6 +456,7 @@ export function claudeConnector(db, { config, limits }) {
         : next(),
     pinned,
     defaultScope,
+    registrationScope,
     async (req, res, next) => {
       if (!ROUTES.test(req.path))
         return res
