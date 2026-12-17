@@ -273,7 +273,7 @@ async function business() {
     )
   ).id;
   await pg.query(
-    "insert into deals(lead_id,property_id,agent_id,stage,expected_value,close_date) values($1,$2,$3,'won',2500000,current_date)",
+    "insert into deals(lead_id,property_id,agent_id,stage,expected_value,close_date) values($1,$2,$3,'won',2500000,(now() at time zone 'Asia/Karachi')::date)",
     [l1, property, ali],
   );
   await pg.query(
