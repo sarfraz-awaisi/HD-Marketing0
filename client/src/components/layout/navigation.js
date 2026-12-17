@@ -11,6 +11,7 @@ import {
   FileText,
   Handshake,
   Inbox,
+  Bot,
   KeyRound,
   LayoutDashboard,
   ListChecks,
@@ -112,6 +113,8 @@ export const adminNavigation = [
       ["/audit", "Audit history", ScrollText],
       ["/security-alerts", "Security alerts", ShieldAlert],
       ["/login-history", "Login history", KeyRound],
+      // Update 106: Claude.ai reads CRM reports (read-only).
+      ["/claude-connector", "Claude connector", Bot],
     ],
   },
 ];

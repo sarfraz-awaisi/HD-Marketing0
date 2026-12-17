@@ -36,6 +36,9 @@ Now:
 | `metaWebhook`     | client IP       | 1200 / 1 min  | Meta lead webhooks (unchanged)                                                                                                                                                                                                                      | `RATE_LIMIT_META_WEBHOOK_PER_MIN`           |
 | `sheetsSyncAuth`  | client IP       | 30 / 15 min   | Google Sheets import requests with a missing or refused integration key (update 056)                                                                                                                                                                | `RATE_LIMIT_SHEETS_SYNC_REFUSED_PER_15_MIN` |
 | `sheetsSync`      | integration key | 900 / 15 min  | every Google Sheets import request with an accepted key: Sheet list, pending check, row batches of 100, reports (update 056)                                                                                                                        | `RATE_LIMIT_SHEETS_SYNC_PER_15_MIN`         |
+| `mcpOAuth`        | client IP       | 100 / 15 min  | Claude connector discovery, sign-in, approval-link and token requests (update 106); MCP requests without an accepted token count against `unauthenticated` | `RATE_LIMIT_MCP_OAUTH_PER_15_MIN` |
+| `mcpRegister`     | client IP       | 20 / 60 min   | Claude connector client registrations (update 106) | `RATE_LIMIT_MCP_REGISTER_PER_HOUR` |
+| `mcpCalls`        | connected person | 60 / 1 min   | Claude connector MCP requests with an accepted token; one question can call several reports (update 106) | `RATE_LIMIT_MCP_CALLS_PER_MIN` |
 
 Searches count only against `perUser`: lead and property search use trigram indexes (update 027, see `PERFORMANCE.md`) and the browser waits for typing to pause.
 

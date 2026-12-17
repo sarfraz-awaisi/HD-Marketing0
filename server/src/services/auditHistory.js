@@ -2103,6 +2103,30 @@ add(
   "Reviewed a security alert",
   () => "Reviewed and closed a security alert.",
 );
+// Claude connector (update 106): connections approved on the CRM page,
+// and Disconnect in Administration → Claude connector.
+const claudeAccess = (scopes) =>
+  Array.isArray(scopes) && scopes.includes("payroll.read")
+    ? "CRM reports and salary & payroll"
+    : "CRM reports";
+add(
+  "claude_connected",
+  "claude_connection",
+  "security",
+  "security",
+  "Connected Claude",
+  (c) =>
+    `Connected ${c.m.client || "Claude"} to read ${claudeAccess(c.m.scopes)}, read-only.`,
+);
+add(
+  "claude_disconnected",
+  "claude_connection",
+  "security",
+  "security",
+  "Disconnected Claude",
+  (c) =>
+    `Disconnected ${c.self ? "their own" : whose(c)} Claude connection${c.m.client ? ` (${c.m.client})` : ""}; it must be approved again to reconnect.`,
+);
 add(
   "auth.mfa_verified",
   "profiles",

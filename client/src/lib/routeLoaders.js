@@ -49,6 +49,8 @@ export const routeLoaders = {
   StaffDashboard: once(() => import("../pages/staff/StaffDashboard")),
   MyProfile: once(() => import("../pages/shared/MyProfile")),
   MyNotifications: once(() => import("../pages/shared/MyNotifications")),
+  ConnectClaude: once(() => import("../pages/shared/ConnectClaude")),
+  ClaudeConnector: once(() => import("../pages/admin/ClaudeConnector")),
 };
 const routes = {
   "/": "Dashboard",
@@ -76,6 +78,7 @@ const routes = {
   "/settings/security": "AdminSettings",
   "/security-alerts": "SecurityAlerts",
   "/login-history": "LoginHistory",
+  "/claude-connector": "ClaudeConnector",
   "/integrations/meta": "MetaIntegration",
   "/integrations/sheets": "GoogleSheets",
   "/incoming-social": "IncomingSocial",

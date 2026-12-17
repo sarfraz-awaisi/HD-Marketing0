@@ -45,6 +45,8 @@ const TaskManagement = lazy(routeLoaders.TaskManagement);
 const StaffDashboard = lazy(routeLoaders.StaffDashboard);
 const MyProfile = lazy(routeLoaders.MyProfile);
 const MyNotifications = lazy(routeLoaders.MyNotifications);
+const ConnectClaude = lazy(routeLoaders.ConnectClaude);
+const ClaudeConnector = lazy(routeLoaders.ClaudeConnector);
 // `role` admits one role, `roles` several. The server enforces the same
 // rules; this only keeps each workspace to its own pages.
 export function Protected({ role, roles }) {
@@ -93,6 +95,8 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/accept-invitation" element={<AcceptInvitation />} />
+          {/* Update 106: approving a Claude connection (sign-in required). */}
+          <Route path="/connect/claude" element={<ConnectClaude />} />
           <Route element={<Protected />}>
             <Route element={<Layout />}>
               <Route index element={<Home />} />
@@ -181,6 +185,7 @@ export default function App() {
                 <Route path="task-management" element={<TaskManagement />} />
                 <Route path="security-alerts" element={<SecurityAlerts />} />
                 <Route path="login-history" element={<LoginHistory />} />
+                <Route path="claude-connector" element={<ClaudeConnector />} />
                 <Route
                   path="attendance-management"
                   element={<AttendanceManagement />}
