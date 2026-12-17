@@ -88,10 +88,12 @@ async function connect(
     scope = "crm.read payroll.read offline_access",
     resource = RESOURCE,
     deny = false,
+    registration = {},
+    sendSecret = true,
   } = {},
 ) {
   const browser = request.agent(server);
-  const client = await register(server);
+  const client = await register(server, registration);
   expect(client.status).toBe(201);
   const clientId = client.body.client_id;
   const { verifier, challenge } = pkce();
@@ -130,17 +132,22 @@ async function connect(
   expect(callback.searchParams.get("state")).toBe("state-1");
   expect(callback.searchParams.get("iss")).toBe(PUBLIC + "/api/mcp/oauth");
   const code = callback.searchParams.get("code");
-  const tokens = await request(server)
-    .post("/api/mcp/oauth/token")
-    .type("form")
-    .send({
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: CALLBACK,
-      client_id: clientId,
-      code_verifier: verifier,
-      ...(resource ? { resource } : {}),
-    });
+  const secret = client.body.client_secret;
+  const method = client.body.token_endpoint_auth_method;
+  let exchange = request(server).post("/api/mcp/oauth/token").type("form");
+  if (secret && sendSecret && method === "client_secret_basic")
+    exchange = exchange.auth(clientId, secret);
+  const tokens = await exchange.send({
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: CALLBACK,
+    client_id: clientId,
+    code_verifier: verifier,
+    ...(secret && sendSecret && method === "client_secret_post"
+      ? { client_secret: secret }
+      : {}),
+    ...(resource ? { resource } : {}),
+  });
   return {
     browser,
     clientId,
@@ -392,7 +399,7 @@ describe("discovery", () => {
         revocation_endpoint: PUBLIC + "/api/mcp/oauth/revoke",
         code_challenge_methods_supported: ["S256"],
         response_types_supported: ["code"],
-        token_endpoint_auth_methods_supported: ["none"],
+        token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
         authorization_response_iss_parameter_supported: true,
       });
       expect(response.body.grant_types_supported).toEqual(
@@ -439,14 +446,52 @@ describe("registration", () => {
       redirect_uris: ["http://localhost:6274/callback"],
     });
     expect(loopback.status).toBe(400);
-    const secret = await register(server, {
-      token_endpoint_auth_method: "client_secret_basic",
-    });
-    expect(secret.status).toBe(400);
     const machine = await register(server, {
       grant_types: ["client_credentials"],
     });
     expect(machine.status).toBe(400);
+  });
+  it("accepts the scopes and client secret Claude may register with", async () => {
+    const server = serve();
+    for (const scope of ["claudeai", "crm.read payroll.read", "openid crm.read"]) {
+      const named = await register(server, { scope });
+      expect(named.status, scope).toBe(201);
+      expect(named.body.scope).toBeUndefined();
+    }
+    for (const method of ["client_secret_post", "client_secret_basic"]) {
+      const confidential = await register(server, {
+        token_endpoint_auth_method: method,
+        scope: "claudeai",
+      });
+      expect(confidential.status, method).toBe(201);
+      expect(confidential.body.token_endpoint_auth_method).toBe(method);
+      expect(confidential.body.client_secret).toMatch(/^[A-Za-z0-9_-]{32,}$/);
+    }
+    const other = await register(server, {
+      token_endpoint_auth_method: "private_key_jwt",
+    });
+    expect(other.status).toBe(400);
+    expect(other.body.error).toBe("invalid_client_metadata");
+  });
+  it("connects a client with a secret that asks for its own scope name, still with PKCE", async () => {
+    for (const method of ["client_secret_post", "client_secret_basic"]) {
+      const server = serve();
+      const done = await connect(server, {
+        registration: { token_endpoint_auth_method: method },
+        scope: "claudeai offline_access",
+      });
+      expect(done.tokens.status, method).toBe(200);
+      expect(done.tokens.body.scope).toBe("crm.read");
+      expect(done.refresh).toBeTruthy();
+      const tools = await mcp(server, done.access, "tools/list", {});
+      expect(tools.status).toBe(200);
+      const without = await connect(server, {
+        registration: { token_endpoint_auth_method: method },
+        sendSecret: false,
+      });
+      expect(without.tokens.status, method).toBe(401);
+      expect(without.tokens.body.error).toBe("invalid_client");
+    }
   });
   it("allows loopback callbacks only when configured (Claude Code, MCP Inspector)", async () => {
     const server = serve({ env: { MCP_ALLOW_LOOPBACK_REDIRECTS: "true" } });
