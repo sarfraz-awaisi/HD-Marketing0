@@ -10,6 +10,7 @@ import { signInToPortal } from "../lib/portalLogin";
 import { savedLoginEmails } from "../lib/loginEmails";
 import { api } from "../lib/api";
 import MfaChallenge from "../components/common/MfaChallenge";
+import { returnPath } from "../lib/claudeConnect";
 import { restoreMfa, cancelMfa } from "../lib/mfaLogin";
 import { SIGNED_OUT_KEY, idleSettings } from "../lib/useIdleLogout";
 import skylineLarge from "../assets/login/hd-marketing-skyline-1600.webp";
@@ -173,8 +174,10 @@ export default function Login() {
       setLeaving(false);
     }, SWAP_DELAY);
   }
+  // Signed in: the overview, or the Claude approval page (update 106) that
+  // sent the person here.
   if (user && !user.mfa_required && mode !== "update" && !recovering)
-    return <Navigate to="/" replace />;
+    return <Navigate to={returnPath() || "/"} replace />;
   const switching = configured && mode === "login" && !mfa && !mfaError;
   const preview = portals[other(portal)];
   const Icon = current.Icon;

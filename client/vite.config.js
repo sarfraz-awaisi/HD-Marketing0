@@ -4,11 +4,10 @@ import react from "@vitejs/plugin-react";
 export default defineConfig(({ mode }) => {
   // Read only the server port and local-only flag; root server secrets never
   // enter the browser config.
-  const server = loadEnv(
-    mode,
-    fileURLToPath(new URL("..", import.meta.url)),
-    ["PORT", "LOCAL_DEV_ONLY"],
-  );
+  const server = loadEnv(mode, fileURLToPath(new URL("..", import.meta.url)), [
+    "PORT",
+    "LOCAL_DEV_ONLY",
+  ]);
   // With LOCAL_DEV_ONLY=true the browser must also use local Supabase and the
   // local API, so a stray hosted client/.env cannot sign in to production.
   if (server.LOCAL_DEV_ONLY === "true") {
@@ -28,8 +27,8 @@ export default defineConfig(({ mode }) => {
     if (
       origin(client.VITE_SUPABASE_URL) !== "http://127.0.0.1:54321" ||
       (!api.startsWith("/") &&
-        !["http://127.0.0.1", "http://localhost"].some(
-          (local) => origin(api)?.startsWith(local + ":"),
+        !["http://127.0.0.1", "http://localhost"].some((local) =>
+          origin(api)?.startsWith(local + ":"),
         ))
     )
       throw new Error(
@@ -47,6 +46,13 @@ export default defineConfig(({ mode }) => {
           target: `http://127.0.0.1:${server.PORT || 3001}`,
           changeOrigin: true,
         },
+        // The Claude connector's discovery documents (update 106), served
+        // by the local API only when MCP_ENABLED=true.
+        "^/\\.well-known/(oauth-protected-resource|oauth-authorization-server|openid-configuration)/api/":
+          {
+            target: `http://127.0.0.1:${server.PORT || 3001}`,
+            changeOrigin: true,
+          },
       },
     },
     test: { environment: "jsdom", setupFiles: ["./tests/setup.js"] },

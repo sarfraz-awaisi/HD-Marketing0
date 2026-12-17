@@ -17,6 +17,8 @@ import { metaCallbackRouter, metaRouter } from "./routes/meta.routes.js";
 import { sheetsSyncRouter } from "./routes/sheetsSync.routes.js";
 import { trustProxy } from "./config/runtime.js";
 import { healthRouter } from "./routes/health.routes.js";
+import { claudeConnector } from "./mcp/index.js";
+import { mcpConfig } from "./mcp/config.js";
 export function createApp(db, options = {}) {
   const app = express();
   // Production reads the RATE_LIMIT_* settings (docs/RATE_LIMITS.md);
@@ -97,6 +99,14 @@ export function createApp(db, options = {}) {
     express.raw({ type: "application/json", limit: "256kb" }),
     webhooksRouter(db),
   );
+  // The Claude connector (106): off unless MCP_ENABLED=true. It reads its
+  // own bodies (OAuth forms, MCP JSON) and never accepts a CRM sign-in as
+  // a Claude token.
+  const claude = claudeConnector(db, {
+    config: options.mcp ?? mcpConfig(process.env),
+    limits,
+  });
+  if (claude) app.use(claude);
   // Update 087: room for up to 20,000 selected lead IDs.
   app.use(express.json({ limit: "1mb" }));
   app.use("/api/auth", limits.public, authRouter(db, options));

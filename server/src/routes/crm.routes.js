@@ -82,6 +82,7 @@ import {
   attendanceRpc,
 } from "./attendance.routes.js";
 import { payrollAdminRouter, payrollSelfRouter } from "./payroll.routes.js";
+import { claudeAdminRouter } from "./claude.routes.js";
 import { employeesAdminRouter } from "./employees.routes.js";
 import { shiftsAdminRouter } from "./shifts.routes.js";
 import { tasksRouter, tasksAdminRouter } from "./tasks.routes.js";
@@ -161,6 +162,8 @@ export function crmRouter(db, options = {}) {
   // Salary & payroll (update 105): before the attendance routers they sit in.
   router.use("/attendance/salary", payrollSelfRouter(db));
   router.use("/admin/attendance/payroll", adminOnly, payrollAdminRouter(db));
+  // Administration → Claude connector (update 106).
+  router.use("/admin/claude", adminOnly, claudeAdminRouter(db, options));
   router.use("/attendance", attendanceRouter(db));
   router.use("/admin/attendance/shifts", adminOnly, shiftsAdminRouter(db));
   router.use("/admin/attendance", adminOnly, attendanceAdminRouter(db));

@@ -132,6 +132,30 @@ export const rateLimitPolicies = {
     message:
       "Too many Google Sheets requests. Wait a few minutes and try again.",
   },
+  // Claude connector (update 106): sign-in, token and registration requests
+  // per address; client registrations per address; and each connected
+  // person's MCP requests (one question can call several report tools).
+  mcpOAuth: {
+    per: "ip",
+    minutes: 15,
+    limit: 100,
+    env: "RATE_LIMIT_MCP_OAUTH_PER_15_MIN",
+    message: "Too many Claude connector requests. Wait a few minutes.",
+  },
+  mcpRegister: {
+    per: "ip",
+    minutes: 60,
+    limit: 20,
+    env: "RATE_LIMIT_MCP_REGISTER_PER_HOUR",
+    message: "Too many Claude connector registrations. Wait an hour.",
+  },
+  mcpCalls: {
+    per: "user",
+    minutes: 1,
+    limit: 60,
+    env: "RATE_LIMIT_MCP_CALLS_PER_MIN",
+    message: "Too many Claude report requests. Wait a minute.",
+  },
 };
 // Limits from the environment (unset or empty means the default), then any
 // overrides (tests use small ones). Rate limiting cannot be switched off:

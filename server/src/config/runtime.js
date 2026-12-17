@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import { rateLimitSettings } from "../middleware/rateLimit.js";
+import { mcpConfig, mcpLocalProblems } from "../mcp/config.js";
 export function trustProxy(value = "loopback") {
   if (value === "false") return false;
   const entries = value.split(",").map((item) => item.trim());
@@ -56,16 +57,22 @@ export function localOnlyProblems(env = process.env) {
     problems.push("CALL_PROVIDER must be manual or mock");
   const meta = Object.keys(env).filter(
     (key) =>
-      key.startsWith("META_") && key !== "META_ANSWER_RETENTION_DAYS" && env[key],
+      key.startsWith("META_") &&
+      key !== "META_ANSWER_RETENTION_DAYS" &&
+      env[key],
   );
   if (meta.length)
     problems.push(meta.join(", ") + " must be empty (Meta is a live service)");
+  // The Claude connector (106) may only describe a local address here.
+  problems.push(...mcpLocalProblems(env));
   return problems;
 }
 export function validateRuntime(env = process.env) {
   trustProxy(env.TRUST_PROXY || "loopback");
   // Throws for a RATE_LIMIT_* value that is not a whole number >= 1.
   rateLimitSettings(env);
+  // Throws for an unusable MCP_* setting when the Claude connector is on.
+  mcpConfig(env);
   const port = Number(env.PORT || 3001),
     interval = Number(env.JOB_INTERVAL_SECONDS || 60);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
