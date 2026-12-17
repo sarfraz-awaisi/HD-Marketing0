@@ -17,6 +17,17 @@ class SwitchTests(unittest.TestCase):
                 self.assertIn(f"127.0.0.1:{port+delta}",result)
                 self.assertIn(f"/srv/hd-crm/{env}/assets/",result)
                 self.assertIn("proxy_next_upstream off",result)
+    def test_claude_connector_discovery_reaches_the_api(self):
+        # Claude.ai looks for the connector's OAuth metadata at the root
+        # /.well-known/ addresses (RFC 9728, RFC 8414, OpenID); without these
+        # the SPA would answer them with HTML. Only these three exact paths.
+        result=switch.render("production","a"*40,"green")
+        block=result.split("location ~ ^/\\.well-known/",1)[1].split("}",1)[0]
+        self.assertTrue(block.startswith("(oauth-protected-resource/api/mcp|oauth-authorization-server/api/mcp/oauth|openid-configuration/api/mcp/oauth)$ {"))
+        self.assertIn("proxy_pass http://127.0.0.1:3102;",block)
+        self.assertIn("limit_req zone=crm_api",block)
+        self.assertIn("proxy_set_header X-Forwarded-Proto $scheme;",block)
+        self.assertNotIn("acme-challenge",result)
     def test_failed_validation_or_reload_restores_previous(self):
         for failure in [1,2]:
             with tempfile.TemporaryDirectory() as directory:
