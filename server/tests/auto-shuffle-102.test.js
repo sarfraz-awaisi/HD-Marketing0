@@ -75,6 +75,20 @@ beforeEach(async () => {
 });
 
 describe("Settings (102)", () => {
+  it("names an excluded agent disabled later; the old list is refused until the administrator unticks them", async () => {
+    await save({ excluded_agents: [{ agent_id: omar }, { agent_id: sara }] }).expect(200);
+    await t.pg.query("update profiles set active=false where id=$1", [omar]);
+    const got = (await api("get", "/auto-shuffle/settings").expect(200)).body;
+    expect(got.agents.some((a) => a.id === omar)).toBe(false);
+    expect(got.excluded_inactive).toEqual([{ agent_id: omar, name: "Omar Agent", reason: "Account disabled" }]);
+    // What production saw: the page sent the stored list back.
+    const stale = await save({ excluded_agents: got.excluded_agents }).expect(400);
+    expect(stale.body.error).toBe("Choose active agents to exclude from Auto Shuffle, each once.");
+    // Unticked on purpose: saved, the rest kept.
+    const fixed = (await save({ excluded_agents: [{ agent_id: sara }] }).expect(200)).body;
+    expect(fixed.excluded_agents).toEqual([{ agent_id: sara }]);
+    expect(fixed.excluded_inactive).toEqual([]);
+  });
   it("saves the excluded agents, active agents once each, never also receiving", async () => {
     expect((await api("get", "/auto-shuffle/settings").expect(200)).body.excluded_agents).toEqual([]);
     const saved = (await save({ excluded_agents: [{ agent_id: omar }] }).expect(200)).body;

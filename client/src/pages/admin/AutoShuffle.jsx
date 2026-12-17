@@ -259,6 +259,19 @@ function SettingsForm({ data }) {
     set("run_days", on ? [...runDays.filter((x) => x !== d), d] : runDays.filter((x) => x !== d));
   const alone = form.excluded_agents || [];
   const leftAlone = (id) => alone.some((r) => r.agent_id === id);
+  // Excluded accounts that are no longer active agents (disabled, deleted or
+  // re-roled): shown in the same list, labelled, so the administrator sees
+  // them. The CRM can exclude only active agents, so a save leaves them out,
+  // and the page says so before saving.
+  const activeIds = new Set((form.agents || []).map((a) => a.id));
+  const known = new Map((data.excluded_inactive || []).map((x) => [x.agent_id, x]));
+  const inactiveAlone = alone
+    .filter((r) => !activeIds.has(r.agent_id))
+    .map((r) => ({
+      agent_id: r.agent_id,
+      name: known.get(r.agent_id)?.name || `Account ${String(r.agent_id).slice(0, 8)}`,
+      reason: known.get(r.agent_id)?.reason || "No longer an active agent",
+    }));
   const setLeftAlone = (id, on) =>
     setForm((f) => {
       const list = (f.excluded_agents || []).filter((r) => r.agent_id !== id);
@@ -277,7 +290,10 @@ function SettingsForm({ data }) {
     try {
       const body = Object.fromEntries(editable.map((k) => [k, form[k]]));
       body.receivers = receivers.map((r) => ({ agent_id: r.agent_id }));
-      if (supportsAlone) body.excluded_agents = alone.map((r) => ({ agent_id: r.agent_id }));
+      if (supportsAlone)
+        body.excluded_agents = alone
+          .filter((r) => activeIds.has(r.agent_id))
+          .map((r) => ({ agent_id: r.agent_id }));
       else delete body.excluded_agents;
       body.run_at = (form.run_at || "10:00").slice(0, 5);
       if (supportsRunDays) body.run_days = [...runDays].sort((a, b) => a - b);
@@ -575,7 +591,27 @@ function SettingsForm({ data }) {
                   <span className="shuffle-agent__name">{a.name}</span>
                 </label>
               ))}
+              {inactiveAlone.map((r) => (
+                <label key={r.agent_id} className="shuffle-agent">
+                  <input
+                    type="checkbox"
+                    checked
+                    onChange={(e) => setLeftAlone(r.agent_id, e.target.checked)}
+                    disabled={busy}
+                  />
+                  <span className="shuffle-agent__name">
+                    {r.name} <small>({r.reason})</small>
+                  </span>
+                </label>
+              ))}
             </div>
+            {inactiveAlone.length > 0 && (
+              <p className="shuffle-agents__status">
+                {inactiveAlone.map((r) => r.name).join(", ")}{" "}
+                {inactiveAlone.length === 1 ? "is" : "are"} no longer an active agent and will be removed from this
+                list when you save.
+              </p>
+            )}
             <p className="shuffle-agents__status" role="status">
               {alone.length
                 ? `${alone.length} agent${alone.length === 1 ? "" : "s"} excluded`

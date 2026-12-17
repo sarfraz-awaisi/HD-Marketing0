@@ -122,10 +122,51 @@ const custodyBody = z
     confirm: z.literal("TRANSFER"),
   })
   .strict();
+// Excluded agents who are no longer active agents (disabled, deleted or
+// re-roled after being excluded) are not in the settings' agent list, so the
+// page could neither show nor untick them, and every save was refused. Name
+// them, with why, so an administrator removes them on purpose.
+export async function withInactiveExcluded(db, data) {
+  const active = new Set((data?.agents ?? []).map((a) => a.id));
+  const ids = [
+    ...new Set(
+      (Array.isArray(data?.excluded_agents) ? data.excluded_agents : [])
+        .map((r) => r?.agent_id)
+        .filter((id) => typeof id === "string" && !active.has(id)),
+    ),
+  ];
+  if (!ids.length) return { ...data, excluded_inactive: [] };
+  const { data: rows, error } = await db
+    .from("profiles")
+    .select("id,name,role,active,deleted_at")
+    .in("id", ids);
+  if (error) throw error;
+  const found = new Map((rows ?? []).map((p) => [p.id, p]));
+  return {
+    ...data,
+    excluded_inactive: ids.map((id) => {
+      const p = found.get(id);
+      return {
+        agent_id: id,
+        name: p?.name ?? null,
+        reason: !p || p.deleted_at
+          ? "Account deleted"
+          : p.role !== "agent"
+            ? "No longer an agent"
+            : "Account disabled",
+      };
+    }),
+  };
+}
 export function shuffleRouter(db) {
   const router = Router();
   router.get("/auto-shuffle/settings", adminOnly, async (req, res) =>
-    res.json(await salesRpc(db, "shuffle_settings_get", { p_actor: req.user.id }, rules)),
+    res.json(
+      await withInactiveExcluded(
+        db,
+        await salesRpc(db, "shuffle_settings_get", { p_actor: req.user.id }, rules),
+      ),
+    ),
   );
   router.put("/auto-shuffle/settings", adminOnly, sensitiveLimit, async (req, res) => {
     const sent = req.body?.receivers;
@@ -133,11 +174,14 @@ export function shuffleRouter(db) {
       throw Object.assign(new Error(noPercent), { status: 400 });
     const settings = shuffleSettings.parse(req.body);
     res.json(
-      await salesRpc(
+      await withInactiveExcluded(
         db,
-        "shuffle_settings_save",
-        { p_actor: req.user.id, p_settings: settings, p_request: req.id },
-        rules,
+        await salesRpc(
+          db,
+          "shuffle_settings_save",
+          { p_actor: req.user.id, p_settings: settings, p_request: req.id },
+          rules,
+        ),
       ),
     );
   });
