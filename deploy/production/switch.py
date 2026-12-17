@@ -30,6 +30,19 @@ location /api/ {{
     proxy_send_timeout 300s;
     proxy_next_upstream off;
 }}
+location ~ ^/\\.well-known/(oauth-protected-resource/api/mcp|oauth-authorization-server/api/mcp/oauth|openid-configuration/api/mcp/oauth)$ {{
+    limit_req zone=crm_api burst=200 nodelay;
+    limit_req_status 429;
+    proxy_pass http://127.0.0.1:{port};
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Connection "";
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 30s;
+    proxy_next_upstream off;
+}}
 """
 
 def atomic(path, content):
