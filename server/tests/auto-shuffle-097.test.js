@@ -126,7 +126,7 @@ describe("Auto Shuffle rules (097)", () => {
     await api("put", "/auto-shuffle/settings").send({ agent_daily_shuffle_cap: 0 }).expect(400);
     const ok = (await api("put", "/auto-shuffle/settings").send({ agent_daily_shuffle_cap: 7 }).expect(200)).body;
     expect(ok.agent_daily_shuffle_cap).toBe(7);
-    const log = await t.one("select metadata from audit_log where action='auto_shuffle.settings_saved' and metadata->>'update' is null");
+    const log = await t.one("select metadata from audit_log where action='auto_shuffle.settings_saved'");
     expect([log.metadata.before.agent_daily_shuffle_cap, log.metadata.after.agent_daily_shuffle_cap]).toEqual([10, 7]);
   }, 30000);
 

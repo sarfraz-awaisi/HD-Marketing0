@@ -31,7 +31,8 @@ const audits = () =>
   );
 let t,
   phone = 0,
-  afterMigrations;
+  afterMigrations,
+  auditsAfterMigrations;
 const app = () => createApp(trustedMfaFixture(t.db));
 const api = (method, path, user = admin) =>
   request(app())
@@ -58,16 +59,18 @@ async function lead(name, agent, days = 0) {
   return id;
 }
 // The limits as they were in production before 107, made strict enough to
-// hold this test's lead back.
+// hold this test's lead back, and saved by an administrator.
 const strict = () =>
-  t.pg.exec(
+  t.pg.query(
     "update crm_private.shuffle_settings set max_rotations=2,cooldown_hours=720,contact_gap_hours=48," +
-      "max_agents_contacted=3,workload_cap=1,uncalled_cap=1 where id",
+      "max_agents_contacted=3,workload_cap=1,uncalled_cap=1,updated_by=$1 where id",
+    [admin],
   );
 
 beforeAll(async () => {
   t = await startCrmDatabase();
   afterMigrations = await limits();
+  auditsAfterMigrations = await audits();
 }, 240000);
 afterAll(async () => {
   await t?.pg.close();
@@ -88,8 +91,9 @@ beforeEach(async () => {
 });
 
 describe("Holding limits off (107)", () => {
-  it("leaves every holding limit off after the updates", () => {
+  it("leaves every holding limit off on a new database, with nothing to audit", () => {
     expect(afterMigrations).toEqual(off);
+    expect(auditsAfterMigrations).toEqual([]);
   });
 
   it("turns production's limits off, audits what they were, and a second run changes nothing", async () => {

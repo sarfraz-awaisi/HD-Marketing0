@@ -49,17 +49,19 @@ alter table crm_private.shuffle_settings
  alter column max_agents_contacted set default 32767,
  alter column workload_cap set default 100000,
  alter column uncalled_cap set default 100000;
--- The saved settings, with what they were before in the audit log.
-do $$ declare before jsonb; begin
+-- The saved settings, with what they were before in the audit log. A new
+-- database whose settings no administrator ever saved has nothing to record.
+do $$ declare before jsonb;saved boolean; begin
  select jsonb_build_object('max_rotations',s.max_rotations,'cooldown_hours',s.cooldown_hours,
   'contact_gap_hours',s.contact_gap_hours,'max_agents_contacted',s.max_agents_contacted,
-  'workload_cap',s.workload_cap,'uncalled_cap',s.uncalled_cap)
-  into before from crm_private.shuffle_settings s where s.id;
+  'workload_cap',s.workload_cap,'uncalled_cap',s.uncalled_cap),s.updated_by is not null
+  into before,saved from crm_private.shuffle_settings s where s.id;
  if before is null then return;end if;
  if before=jsonb_build_object('max_rotations',32767,'cooldown_hours',0,'contact_gap_hours',0,
   'max_agents_contacted',32767,'workload_cap',100000,'uncalled_cap',100000) then return;end if;
  update crm_private.shuffle_settings set max_rotations=32767,cooldown_hours=0,contact_gap_hours=0,
   max_agents_contacted=32767,workload_cap=100000,uncalled_cap=100000 where id;
+ if not saved then return;end if;
  insert into public.audit_log(action,entity,entity_id,metadata)
  values('auto_shuffle.settings_saved','auto_shuffle','settings',
   jsonb_build_object('update','107','reason','Limits that held leads back turned off (owner, 2026-12-18)','before',before,
