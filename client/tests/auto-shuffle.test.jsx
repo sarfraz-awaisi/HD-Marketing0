@@ -245,16 +245,46 @@ describe("Auto Shuffle (096)", () => {
     // Each agent's box sits in its own row with the name: clicking the name ticks it.
     await user.click(within(form).getByText("Sara Agent"));
     expect(within(form).getByRole("checkbox", { name: "Sara Agent" })).toBeChecked();
-    const cooldown = within(form).getByLabelText("Cooldown after a move");
-    expect(cooldown).toHaveAccessibleDescription(/0–720 hours/);
-    await user.clear(cooldown);
-    await user.type(cooldown, "72");
+    const perAgent = within(form).getByLabelText("Daily Shuffle limit per agent");
+    expect(perAgent).toHaveAccessibleDescription(/1–500 per day/);
+    await user.clear(perAgent);
+    await user.type(perAgent, "72");
     expect(within(form).getByText("Unsaved changes")).toBeInTheDocument();
     await user.click(discard);
-    expect(cooldown).toHaveValue(48);
+    expect(perAgent).toHaveValue(10);
     expect(within(form).getByRole("checkbox", { name: "Sara Agent" })).not.toBeChecked();
     expect(within(form).getByText("All changes saved")).toBeInTheDocument();
     expect(mocks.api.mock.calls.filter(([, o]) => o?.method === "PUT")).toEqual([]);
+  });
+});
+
+describe("No holding limits (107)", () => {
+  it("shows only the daily limits and moving a lead back, and saves without the old limits", async () => {
+    const user = userEvent.setup();
+    open("/leads/auto-shuffle");
+    const form = await screen.findByRole("form", { name: "Auto Shuffle settings" }, { timeout: 8000 });
+    for (const gone of [
+      "Maximum automatic moves per lead",
+      "Cooldown after a move",
+      "Customer contact gap",
+      "Maximum agents per customer",
+      "Maximum open leads",
+      "Maximum uncalled leads",
+    ])
+      expect(within(form).queryByLabelText(gone)).toBeNull();
+    expect(within(form).queryByText("Lead Protection and Safety")).toBeNull();
+    for (const kept of ["Daily receiving limit", "Daily Shuffle limit per agent", "Total Shuffle moves per day"])
+      expect(within(form).getByLabelText(kept)).toBeInTheDocument();
+    const back = within(form).getByRole("checkbox", {
+      name: /Allow moving a lead back to an agent who had it before/,
+    });
+    expect(back).not.toBeChecked();
+    await user.click(back);
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+    const sent = mocks.api.mock.calls.filter(([, o]) => o?.method === "PUT").at(-1)[1].body;
+    expect(sent.allow_previous_agents).toBe(true);
+    for (const key of ["max_rotations", "cooldown_hours", "contact_gap_hours", "max_agents_contacted", "workload_cap", "uncalled_cap"])
+      expect(sent).not.toHaveProperty(key);
   });
 });
 
