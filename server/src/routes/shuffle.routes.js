@@ -29,14 +29,8 @@ export const shuffleSettings = z
       .array(z.enum(["Busy", "Number off", "No answer"]))
       .max(3)
       .refine((v) => new Set(v).size === v.length),
-    max_rotations: z.number().int().min(0).max(5),
-    cooldown_hours: z.number().int().min(0).max(720),
     allow_previous_agents: z.boolean(),
     daily_cap: z.number().int().min(1).max(500),
-    workload_cap: z.number().int().min(1).max(100000),
-    contact_gap_hours: z.number().int().min(0).max(720),
-    max_agents_contacted: z.number().int().min(1).max(20),
-    uncalled_cap: z.number().int().min(1).max(100000),
     agent_daily_shuffle_cap: z.number().int().min(1).max(500),
     total_daily_shuffle_cap: z.number().int().min(1).max(5000),
     protected_inactive_days: z.number().int().min(15).max(60),
@@ -52,6 +46,21 @@ export const shuffleSettings = z
   })
   .partial()
   .strict();
+// Update 107: limits that held leads back, off for good (the migration sets
+// them so they never apply). A page opened before the update still sends
+// them: they are ignored, not refused, so its save still works.
+export const retiredLimits = [
+  "max_rotations",
+  "cooldown_hours",
+  "contact_gap_hours",
+  "max_agents_contacted",
+  "workload_cap",
+  "uncalled_cap",
+];
+const withoutRetired = (body) =>
+  body && typeof body === "object" && !Array.isArray(body)
+    ? Object.fromEntries(Object.entries(body).filter(([k]) => !retiredLimits.includes(k)))
+    : body;
 const noPercent =
   "Choose receiving agents only: Auto Shuffle no longer uses percentages (it follows each agent's workload).";
 const update = "096 after 095";
@@ -172,7 +181,7 @@ export function shuffleRouter(db) {
     const sent = req.body?.receivers;
     if (Array.isArray(sent) && sent.some((r) => r && typeof r === "object" && "percent" in r))
       throw Object.assign(new Error(noPercent), { status: 400 });
-    const settings = shuffleSettings.parse(req.body);
+    const settings = shuffleSettings.parse(withoutRetired(req.body));
     res.json(
       await withInactiveExcluded(
         db,

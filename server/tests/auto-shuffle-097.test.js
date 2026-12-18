@@ -117,16 +117,17 @@ describe("Auto Shuffle rules (097)", () => {
       "select column_name c,column_default d from information_schema.columns where table_schema='crm_private' and table_name='shuffle_settings'" +
         " and column_name in ('uncalled_cap','agent_daily_shuffle_cap','total_daily_shuffle_cap','max_agents_contacted') order by 1",
     );
+    // Update 107: agents per customer and uncalled leads have no limit by
+    // default, and the API ignores them (auto-shuffle-107.test.js).
     expect(defaults.map((x) => [x.c, parseInt(x.d, 10)])).toEqual([
-      ["agent_daily_shuffle_cap", 10], ["max_agents_contacted", 3], ["total_daily_shuffle_cap", 30], ["uncalled_cap", 150],
+      ["agent_daily_shuffle_cap", 10], ["max_agents_contacted", 32767], ["total_daily_shuffle_cap", 30], ["uncalled_cap", 100000],
     ]);
     await api("put", "/auto-shuffle/settings").send({ total_daily_shuffle_cap: 5001 }).expect(400);
-    await api("put", "/auto-shuffle/settings").send({ contact_gap_hours: 721 }).expect(400);
-    await api("put", "/auto-shuffle/settings").send({ max_agents_contacted: 0 }).expect(400);
-    const ok = (await api("put", "/auto-shuffle/settings").send({ uncalled_cap: 10 }).expect(200)).body;
-    expect(ok.uncalled_cap).toBe(10);
+    await api("put", "/auto-shuffle/settings").send({ agent_daily_shuffle_cap: 0 }).expect(400);
+    const ok = (await api("put", "/auto-shuffle/settings").send({ agent_daily_shuffle_cap: 7 }).expect(200)).body;
+    expect(ok.agent_daily_shuffle_cap).toBe(7);
     const log = await t.one("select metadata from audit_log where action='auto_shuffle.settings_saved'");
-    expect([log.metadata.before.uncalled_cap, log.metadata.after.uncalled_cap]).toEqual([150, 10]);
+    expect([log.metadata.before.agent_daily_shuffle_cap, log.metadata.after.agent_daily_shuffle_cap]).toEqual([10, 7]);
   }, 30000);
 
   it("keeps an Interested standing through unanswered calls, without protecting a stale lead", async () => {

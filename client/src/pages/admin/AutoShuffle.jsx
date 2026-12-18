@@ -9,7 +9,6 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
-  ShieldCheck,
   Shuffle,
   Timer,
   TriangleAlert,
@@ -108,15 +107,10 @@ const inactivityFields = [
     60,
   ),
 ];
-const protectionFields = [
-  field("max_rotations", "Maximum automatic moves per lead", "After this many Auto Shuffle moves, a lead is not moved again.", "moves", 0, 5),
-  field("cooldown_hours", "Cooldown after a move", "A lead Auto Shuffle moved is not moved again within this time.", "hours", 0, 720),
-  field("contact_gap_hours", "Customer contact gap", "Leave out customers anyone spoke to within this time.", "hours", 0, 720),
-  field("max_agents_contacted", "Maximum agents per customer", "Most agents who may call one customer; beyond this the lead goes to review.", "agents", 1, 20),
-];
+// Update 107: no protection limits (moves per lead, cooldown, contact gap,
+// agents per customer) and no holding limits (open or uncalled leads): only
+// the daily limits below decide how many shuffled leads an agent receives.
 const capacityFields = [
-  field("workload_cap", "Maximum open leads", "Most open leads a receiving agent may hold.", "leads", 1, 100000),
-  field("uncalled_cap", "Maximum uncalled leads", "Most leads not called yet a receiving agent may hold.", "leads", 1, 100000),
   field("daily_cap", "Daily receiving limit", "Leads one agent receives per day, from all sources.", "per day", 1, 500),
   field("agent_daily_shuffle_cap", "Daily Shuffle limit per agent", "Shuffled leads one agent receives per day.", "per day", 1, 500),
   field("total_daily_shuffle_cap", "Total Shuffle moves per day", "Shuffled leads per day, all agents together.", "per day", 1, 5000),
@@ -134,7 +128,7 @@ const weekDays = [
 ];
 const editable = [
   "mode",
-  ...[...inactivityFields, ...protectionFields, ...capacityFields].map((f) => f.key),
+  ...[...inactivityFields, ...capacityFields].map((f) => f.key),
   "low_priority_outcomes",
   "allow_previous_agents",
   "receivers",
@@ -176,9 +170,9 @@ export default function AutoShuffle() {
           <h1>Auto Shuffle</h1>
           <p className="shuffle-hero__subtitle">Smart Lead Recovery &amp; Distribution</p>
           <p className="shuffle-hero__lede">
-            Evaluates leads for reassignment based on inactivity, customer
-            protection and the receiving agents&apos; workload. Do Not Contact
-            leads are never moved, and Auto Assignment is not affected.
+            Moves leads that have gone without work to the receiving agents,
+            within the daily limits. Do Not Contact leads are never moved, and
+            Auto Assignment is not affected.
           </p>
         </div>
         {settings.data && <ModeBadge mode={settings.data.mode} />}
@@ -471,11 +465,10 @@ function SettingsForm({ data }) {
       </ShuffleCard>
 
       <ShuffleCard
-        title="Lead Protection and Safety"
-        subtitle="Limits that keep customers from being passed around too often."
-        icon={ShieldCheck}
+        title="Previous Agents"
+        subtitle="Whether a lead may go back to an agent who had it before."
+        icon={RotateCcw}
       >
-        <div className="shuffle-fields">{protectionFields.map(number)}</div>
         <label className="shuffle-switch">
           <input
             type="checkbox"
@@ -497,7 +490,7 @@ function SettingsForm({ data }) {
 
       <ShuffleCard
         title="Receiving Capacity"
-        subtitle="An agent at any of these limits receives no shuffled lead until below it again."
+        subtitle="An agent who reaches a daily limit receives no more shuffled leads that day."
         icon={Gauge}
       >
         <div className="shuffle-fields">{capacityFields.map(number)}</div>
