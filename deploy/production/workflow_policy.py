@@ -72,4 +72,11 @@ def errors(workflows):
     check, upload = release.find("deploy/production/check-ssh.sh"), release.find("deploy/production/remote.sh")
     if check < 0 or upload < 0 or check > upload or not re.search(r"TRUSTED_HOST_KEY: SHA256:[A-Za-z0-9+/]{43}\b", release):
         found.append("release.yml: must check the SSH host key against TRUSTED_HOST_KEY before uploading")
+    # Several runners start; only the chosen one may check the key or upload.
+    chosen = r"\n[ \t]+if: steps\.turn\.outputs\.release == 'true'\n"
+    turn = release.find("run: python3 deploy/production/choose_runner.py")
+    if not (0 <= turn < check and "fail-fast: false" in release
+            and re.search(r"- name: Check deployment SSH settings" + chosen, release)
+            and re.search(r"- name: Upload and deploy" + chosen, release)):
+        found.append("release.yml: must deploy only from the runner choose_runner.py chose")
     return found

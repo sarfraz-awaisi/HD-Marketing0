@@ -47,6 +47,7 @@ const dayMonthYear = new Intl.DateTimeFormat("en-PK", {
   year: "numeric",
   timeZone: "UTC",
 });
+export const dateLabel = (day) => dayMonthYear.format(new Date(utc(day)));
 export const dayLabel = (day) => shortDay.format(new Date(utc(day)));
 export const fullDayLabel = (day) => longDay.format(new Date(utc(day)));
 export const monthLabel = (day) => monthYear.format(new Date(utc(day)));

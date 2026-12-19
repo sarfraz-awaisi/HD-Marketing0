@@ -63,7 +63,7 @@ const preview = {
     { lead_id: "l3", lead_no: 13, name: "Customer Three", rule: "never_worked", reason: "do_not_contact", working_days: 5, from: ali },
   ],
   for_review: [
-    { lead_id: "l5", lead_no: 15, name: "Customer Five", reason: "no_safe_receiver", detail: ["team_only", "day_off"], working_days: 16, protected: true, from: ali },
+    { lead_id: "l5", lead_no: 15, name: "Customer Five", reason: "no_safe_receiver", detail: ["team_only", "worked_3_times", "day_off"], working_days: 16, protected: true, from: ali },
   ],
   distribution: [
     { agent_id: ali.id, name: ali.name, projected: 0, open_leads: 40, today_received: 0, on_leave: false, day_off: true },
@@ -152,7 +152,7 @@ describe("Auto Shuffle (096)", () => {
     expect(moving).toHaveTextContent("3 not called · 2 today · 40 open");
     expect(screen.queryByRole("columnheader", { name: "Share" })).not.toBeInTheDocument();
     expect(screen.getByText(/Customer Five/).closest("tr")).toHaveTextContent(
-      "Protected pipeline: No safe receiving agent (team members only, day off)",
+      "Protected pipeline: No safe receiving agent (team members only, already worked it 3 times, day off)",
     );
     // Update 103: only approved leave shows; a receiver's own day off no longer counts.
     expect(screen.getByRole("columnheader", { name: "On leave (today or next work day)" })).toBeInTheDocument();

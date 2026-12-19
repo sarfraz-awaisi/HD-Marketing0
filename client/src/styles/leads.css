@@ -21,6 +21,31 @@
   min-width: 32px;
   min-height: 32px;
 }
+.lead-dates {
+  display: flex;
+  flex: 1 1 400px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.lead-dates input {
+  flex: 1 1 140px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .lead-dates {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+  .lead-dates > span:first-child {
+    flex: 1 1 100%;
+  }
+}
 .active-filters {
   display: flex;
   flex-wrap: wrap;

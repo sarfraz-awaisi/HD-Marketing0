@@ -131,6 +131,10 @@ beforeAll(async () => {
     "insert into deals(lead_id,property_id,agent_id,stage,expected_value) values($1,$2,$3,'negotiation',100)",
     [lead, property, ali],
   );
+  // The in-memory database's clock counts whole milliseconds: on a fast
+  // machine the deal and the reassignment could get the same time, and the
+  // deal then did not count as an earlier one.
+  await new Promise((resolve) => setTimeout(resolve, 20));
   await db.query("select admin_assign_leads($1::uuid[],$2,$3,'t')", [
     [lead],
     admin,

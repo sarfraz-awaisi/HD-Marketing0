@@ -12,6 +12,7 @@ import { ErrorBox, Loader, Pagination, Table, useToast } from "../common/UI";
 import LeadPhone from "./LeadPhone";
 import CallDialog from "../calls/CallDialog";
 import { ActiveFilters, LeadSearch } from "./LeadSearch";
+import LeadDates, { leadDaysQuery, leadDaysText } from "./LeadDates";
 import {
   CustomerCell,
   DetailsLink,
@@ -24,7 +25,8 @@ import { temperatures, temperatureText } from "../../lib/temperature";
 // calling. # is the row's place in the list. The database searches every
 // page by name or contact number and returns only the agent's own leads; a
 // file keeps its import order. Update 094 adds the Hot, Warm and Cold
-// filter, worked out in the database as in the Lead pipeline.
+// filter, worked out in the database as in the Lead pipeline. Update 108
+// adds the date filter: the leads assigned to them on one day or on several.
 const callLabels = {
   uncalled: "New Leads",
   missed: "Missed first call",
@@ -41,6 +43,8 @@ export default function AgentLeadList({ importId }) {
     "outcome",
     "temperature",
     "assignment",
+    "from",
+    "to",
     "page",
   ]);
   const [dialLead, setDialLead] = useState(null);
@@ -55,6 +59,7 @@ export default function AgentLeadList({ importId }) {
     ...(f.outcome ? { outcome: f.outcome } : {}),
     ...(f.temperature ? { temperature: f.temperature } : {}),
     ...(f.assignment ? { assignment: f.assignment } : {}),
+    ...leadDaysQuery(f),
   });
   const q = useQuery({
     queryKey: ["my-leads", user.id, params.toString()],
@@ -80,6 +85,9 @@ export default function AgentLeadList({ importId }) {
         ]
       : []),
     ...(f.q ? [[`Search: ${f.q}`, () => set({ q: null })]] : []),
+    ...(leadDaysText(f)
+      ? [[`Received: ${leadDaysText(f)}`, () => set({ from: null, to: null })]]
+      : []),
     ...(f.call ? [[callLabels[f.call], () => set({ call: null })]] : []),
     ...(f.outcome
       ? [[`Last call: ${f.outcome}`, () => set({ outcome: null })]]
@@ -104,6 +112,8 @@ export default function AgentLeadList({ importId }) {
       outcome: null,
       temperature: null,
       assignment: null,
+      from: null,
+      to: null,
       page: null,
     });
   return (
@@ -131,6 +141,7 @@ export default function AgentLeadList({ importId }) {
       <section className="panel">
         <div className="toolbar lead-toolbar">
           <LeadSearch value={f.q} onSearch={(q) => set({ q })} />
+          <LeadDates label="Date received" value={f} onChange={set} />
           <select
             aria-label="Filter by first call"
             value={f.call}
