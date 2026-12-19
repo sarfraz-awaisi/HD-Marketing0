@@ -13,6 +13,13 @@ HOST = "203.0.113.10"
 REAL_SSH = shutil.which("ssh")
 FAKE_SSH = """#!/usr/bin/env bash
 for arg in "$@"; do [[ "$arg" == -G ]] && exec "$REAL_SSH" "$@"; done
+if [[ "$*" == *"bash -s -- check"* ]]; then
+  grep -q 'the standby slot' || exit 9
+  case "$FAKE_SSH_MODE" in
+    occupied) echo "OK    40 GB of disk space free"; echo "STOP  The standby slot (blue) still runs an earlier release."; exit 1 ;;
+    *) echo "OK    the standby slot (blue) is free"; exit 0 ;;
+  esac
+fi
 case "$FAKE_SSH_MODE" in
   hostkey) echo "No ED25519 host key is known for $HOST and you have requested strict checking." >&2; echo "Host key verification failed." >&2; exit 255 ;;
   denied) echo "crm-prod@$HOST: Permission denied (publickey)." >&2; exit 255 ;;
@@ -117,6 +124,15 @@ class CheckSshTests(Keys):
             self.assertEqual(code, 0 if mode == "ok" else 1, mode)
             self.assertIn(message, output, mode)
 
+    def test_asks_the_server_whether_it_can_take_the_release(self):
+        code, output = self.check(mode="ok", RELEASE_SHA="a" * 40)
+        self.assertEqual(code, 0, output)
+        self.assertIn("OK    the server is ready for this release", output)
+        code, output = self.check(mode="occupied", RELEASE_SHA="a" * 40)
+        self.assertEqual(code, 1, output)
+        self.assertIn("cannot take this release yet: The standby slot (blue) still runs an earlier release.", output)
+        self.assertIn("Nothing was uploaded", output)
+
 
 class RemoteShTests(Keys):
     def test_uses_only_the_verified_keys_with_strict_checking(self):
@@ -129,6 +145,7 @@ class RemoteShTests(Keys):
         log = Path(self.tmp.name) / "remote.log"
         env = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "HOME": str(home), "FIXTURE_LOG": str(log),
                "DEPLOY_ENV": "production", "RELEASE_SHA": "a" * 40, "DEPLOY_HOST": HOST, "DEPLOY_USER": "crm-prod",
+               "GITHUB_RUN_ID": "77", "GITHUB_RUN_ATTEMPT": "2",
                "SSH_KEY": self.deploy_key, "SSH_KNOWN_HOSTS": self.lines.replace("\n", "\r\n")}
         result = subprocess.run(["bash", str(HERE / "remote.sh")], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -139,6 +156,11 @@ class RemoteShTests(Keys):
             self.assertIn("-o StrictHostKeyChecking=yes", call)
             self.assertIn(f"-o UserKnownHostsFile={known}", call)
             self.assertIn("-o GlobalKnownHostsFile=/dev/null", call)
+            # A runner that cannot connect at once tries again.
+            self.assertIn("-o ConnectTimeout=20 -o ConnectionAttempts=5", call)
+        self.assertIn(f"bash -s -- prepare '{'a' * 40}' 'production'", calls[0])
+        # Each try has its own unit and leaves no failed one behind.
+        self.assertIn(f"--collect --setenv=PATH=/usr/local/bin:/usr/bin:/bin --unit=release-{'a' * 40}-77-2 bash", calls[2])
         self.assertNotIn("\r", known.read_text())
         self.assertEqual(known.read_text(), self.lines + "\n")
         self.assertEqual(stat.S_IMODE((home / ".ssh" / "crm_deploy").stat().st_mode), 0o600)

@@ -67,6 +67,44 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertIn("release.yml: must deploy through the protected production environment",
                       policy.errors(dict(workflows, **{"release.yml": release})))
 
+    def test_finds_every_refusal_before_the_long_steps(self):
+        release = repository()["release.yml"]
+        order = [release.index(text) for text in (
+            "git rev-parse HEAD", "run: python3 deploy/production/check_reachable.py",
+            "run: python3 deploy/production/choose_runner.py", "run: bash deploy/production/check-ssh.sh", "- run: npm ci",
+            "node scripts/audit-gate.mjs", "npm test", "run: bash deploy/production/remote.sh")]
+        self.assertEqual(order, sorted(order))
+        # No secret before one runner is chosen.
+        self.assertNotIn("secrets.", release[release.index("    steps:"):order[2]])
+
+    def test_deploys_only_from_the_chosen_runner(self):
+        workflows = repository()
+        release = workflows["release.yml"]
+        chosen = "        if: steps.turn.outputs.release == 'true'\n"
+        # Every step after the choice runs only on that runner.
+        after = release[release.index("run: python3 deploy/production/choose_runner.py"):]
+        steps = after.split("\n      - ")[1:]
+        self.assertGreater(len(steps), 8)
+        for text in steps:
+            self.assertIn("steps.turn.outputs.release == 'true'", text)
+        message = "release.yml: must deploy only from the runner choose_runner.py chose"
+        for changed in (release.replace("- name: Upload and deploy\n" + chosen, "- name: Upload and deploy\n"),
+                        release.replace("- name: Check deployment SSH settings\n" + chosen, "- name: Check deployment SSH settings\n"),
+                        release.replace("run: python3 deploy/production/choose_runner.py", "run: echo release=true"),
+                        release.replace("fail-fast: false", "fail-fast: true")):
+            self.assertNotEqual(changed, release)
+            self.assertIn(message, policy.errors(dict(workflows, **{"release.yml": changed})))
+
+    def test_step_names_the_choice_reads_exist_in_both_workflows(self):
+        spec = importlib.util.spec_from_file_location("choose_runner", Path(__file__).parents[1] / "choose_runner.py")
+        choose = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(choose)
+        for name in ("release.yml", "release-rehearsal.yml"):
+            text = repository()[name]
+            self.assertIn(f"- name: {choose.REACHED}\n        if: steps.reach.outputs.reached == 'true'\n", text, name)
+            self.assertIn(f"- name: {choose.CHOSEN}\n        if: steps.turn.outputs.release == 'true'\n", text, name)
+            self.assertIn("(runner ${{ matrix.runner }})\n", text, name)
+
     def test_passes_exactly_the_two_deployment_secrets_by_name(self):
         workflows = repository()
         production, release = workflows["production.yml"], workflows["release.yml"]

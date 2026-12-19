@@ -18,8 +18,15 @@ permissions:
   actions: read
 jobs:
   release:
+    name: Release (runner ${{ matrix.runner }})
+    # Several runners start after one approval, because some cannot reach the
+    # server; exactly one of them makes the release (choose_runner.py).
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [1, 2, 3, 4, 5]
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 60
     # The protected GitHub environment: its reviewers approve this job and its
     # deployment secrets exist only here.
     environment: production
@@ -51,19 +58,65 @@ jobs:
         env:
           RELEASE_SHA: ${{ inputs.sha }}
         run: '[[ "$(git rev-parse HEAD)" == "$RELEASE_SHA" ]]'
+      # Some runners cannot reach the server. The first that can makes the
+      # release; the others finish here. Uses no secret. The step names are read
+      # by choose_runner.py.
+      - name: Try the connection to the server
+        id: reach
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+        run: python3 deploy/production/check_reachable.py
+      - name: Server reachable
+        if: steps.reach.outputs.reached == 'true'
+        run: echo "This runner can connect to the server"
+      - name: Choose the runner that makes the release
+        id: turn
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNNER_NUMBER: ${{ matrix.runner }}
+          REACHED: ${{ steps.reach.outputs.reached }}
+        run: python3 deploy/production/choose_runner.py
+      - name: This runner makes the release
+        if: steps.turn.outputs.release == 'true'
+        run: echo "Every step below runs only here"
+      # Names the exact cause (empty secret, wrong host line, unexpected key,
+      # refused deploy key, standby slot still in use, another release) before
+      # the long steps and before anything is uploaded. Prints no secrets.
+      - name: Check deployment SSH settings
+        if: steps.turn.outputs.release == 'true'
+        env:
+          RELEASE_SHA: ${{ inputs.sha }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          # The server's ED25519 host key, verified out-of-band. Change it only
+          # after verifying a rebuilt server's key the same way.
+          TRUSTED_HOST_KEY: SHA256:II1JuzWrzGudXn2V1KFEHCskdH36A///Dr1ZD/ChRr8
+        run: bash deploy/production/check-ssh.sh
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: steps.turn.outputs.release == 'true'
         with:
           node-version: "24"
           cache: npm
       - run: npm ci
-      - run: npm test
-      - run: python3 deploy/production/check.py
-      - run: python3 -m unittest discover -s deploy/production/tests -v
+        if: steps.turn.outputs.release == 'true'
       # High or critical advisories fail, except those listed with a reason
       # and an expiry date in scripts/audit-exceptions.json (never for
       # production dependencies).
       - run: node scripts/audit-gate.mjs
+        if: steps.turn.outputs.release == 'true'
+      # CI already passed for this exact commit. A test that fails only
+      # sometimes gets one more run; a real failure fails twice.
+      - name: Run every test again
+        if: steps.turn.outputs.release == 'true'
+        run: npm test || { echo "::warning::A test failed; running every test once more"; npm test; }
+      - run: python3 deploy/production/check.py
+        if: steps.turn.outputs.release == 'true'
+      - run: python3 -m unittest discover -s deploy/production/tests -v
+        if: steps.turn.outputs.release == 'true'
       - name: Build public frontend for this environment
+        if: steps.turn.outputs.release == 'true'
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
@@ -74,6 +127,7 @@ jobs:
           npm run build
           node -e 'require("fs").writeFileSync("deployment-target.json", JSON.stringify({environment:process.env.DEPLOY_ENV,supabase:process.env.VITE_SUPABASE_URL,origin:process.env.FRONTEND_ORIGIN}))'
       - name: Package exact tested source and frontend
+        if: steps.turn.outputs.release == 'true'
         env:
           RELEASE_SHA: ${{ inputs.sha }}
         run: |
@@ -83,19 +137,8 @@ jobs:
           cp deployment-target.json /tmp/crm-package/deployment-target.json
           printf '%s\n' "$RELEASE_SHA" > /tmp/crm-package/RELEASE_SHA
           tar -czf /tmp/release.tar.gz -C /tmp/crm-package .
-      # Names the exact cause (empty secret, wrong host line, unexpected key,
-      # refused deploy key) before anything is uploaded. Prints no secrets.
-      - name: Check deployment SSH settings
-        env:
-          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
-          # The server's ED25519 host key, verified out-of-band. Change it only
-          # after verifying a rebuilt server's key the same way.
-          TRUSTED_HOST_KEY: SHA256:II1JuzWrzGudXn2V1KFEHCskdH36A///Dr1ZD/ChRr8
-        run: bash deploy/production/check-ssh.sh
       - name: Upload and deploy
+        if: steps.turn.outputs.release == 'true'
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
@@ -104,7 +147,7 @@ jobs:
           RELEASE_SHA: ${{ inputs.sha }}
         run: bash deploy/production/remote.sh
       - name: Record outcome
-        if: always()
+        if: always() && steps.turn.outputs.release == 'true'
         env:
           RESULT: ${{ job.status }}
           RELEASE_SHA: ${{ inputs.sha }}

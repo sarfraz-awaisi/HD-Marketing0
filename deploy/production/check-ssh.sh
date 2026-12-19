@@ -4,6 +4,8 @@
 # with the fingerprint reviewed in release.yml (TRUSTED_HOST_KEY), the runner's
 # SSH configuration must not override it, and the deploy key must open the
 # server. Prints names, counts and public fingerprints only, never a key.
+# With RELEASE_SHA it also asks the server whether it can take that release now
+# (server-ready.sh check, which reads only).
 # SSH_CHECK_CONNECT=0 skips the final test connection (used by the unit tests).
 set -uo pipefail
 failed=0
@@ -65,7 +67,8 @@ fi
 
 if ((failed == 0)); then
   opts=(-i "$key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes
-        -o UserKnownHostsFile="$known" -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=20)
+        -o UserKnownHostsFile="$known" -o GlobalKnownHostsFile=/dev/null
+        -o ConnectTimeout=20 -o ConnectionAttempts=5)
   config=$(ssh -G "${opts[@]}" "$user@$host" 2>/dev/null)
   if grep -qx 'stricthostkeychecking true' <<<"$config" && grep -qx "userknownhostsfile $known" <<<"$config"; then
     ok "SSH reads only the DEPLOY_KNOWN_HOSTS keys, with strict host key checking"
@@ -80,6 +83,16 @@ if ((failed == 0)) && [[ "${SSH_CHECK_CONNECT:-1}" != 0 ]]; then
   status=$?
   if ((status == 0)); then
     ok "connected to $user@$host: host key verified and deploy key accepted"
+    if [[ "${RELEASE_SHA:-}" =~ ^[a-f0-9]{40}$ ]]; then
+      ready=$(ssh "${opts[@]}" "$user@$host" "bash -s -- check '$RELEASE_SHA'" 2>&1 < "$(dirname "$0")/server-ready.sh")
+      status=$?
+      grep -E '^(OK|STOP) ' <<<"$ready" || true
+      if ((status == 0)); then ok "the server is ready for this release"
+      else
+        reasons=$(sed -n 's/^STOP  //p' <<<"$ready" | tr '\n' ' ')
+        error "The server cannot take this release yet: ${reasons:-$(tail -n 1 <<<"$ready")} Nothing was uploaded and production is unchanged."
+      fi
+    fi
   elif grep -qE 'Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|host key is known' <<<"$output"; then
     error "$host presented a host key that is not in DEPLOY_KNOWN_HOSTS. Keep strict checking: verify the server's key out-of-band, then update the secret and TRUSTED_HOST_KEY."
   elif grep -q 'Permission denied' <<<"$output"; then

@@ -1,0 +1,47 @@
+name: Release rehearsal
+# When the release scripts or workflows change: lets GitHub run the choice of
+# the one releasing runner with pretended connections. It never contacts the
+# server and has no secret or approval. Runners 1 and 2 pretend they cannot
+# connect, so 3 must be chosen and 4 must stand by.
+on:
+  pull_request:
+    paths:
+      - "deploy/production/**"
+      - ".github/workflows/**"
+permissions:
+  contents: read
+  actions: read
+jobs:
+  rehearse:
+    name: Rehearsal (runner ${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Pretend to try the connection
+        id: reach
+        run: echo "reached=${{ matrix.runner >= 3 }}" >> "$GITHUB_OUTPUT"
+      - name: Server reachable
+        if: steps.reach.outputs.reached == 'true'
+        run: echo "Pretended connection"
+      - name: Choose the runner that makes the release
+        id: turn
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNNER_NUMBER: ${{ matrix.runner }}
+          REACHED: ${{ steps.reach.outputs.reached }}
+        run: python3 deploy/production/choose_runner.py
+      - name: This runner makes the release
+        if: steps.turn.outputs.release == 'true'
+        run: echo "Pretended release"
+      - name: Only runner 3 was chosen
+        env:
+          CHOSEN: ${{ steps.turn.outputs.release }}
+          EXPECTED: ${{ matrix.runner == 3 }}
+        run: '[[ "$CHOSEN" == "$EXPECTED" ]]'
