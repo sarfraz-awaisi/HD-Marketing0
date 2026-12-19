@@ -555,6 +555,40 @@ describe("administrators' All leads", () => {
       expect(screen.getByLabelText(label)).toHaveValue("");
   });
 
+  it("filters by the days leads were added, with Select all, and ignores a date in the address that is not one (update 108)", async () => {
+    const user = userEvent.setup();
+    open("/leads?from=2026-12-16&to=2026-12-18&page=2");
+    const chip = await screen.findByRole("button", {
+      name: "Remove filter Added: 16 Dec 2026 to 18 Dec 2026",
+    });
+    expect(listCalls().at(-1)).toContain("from=2026-12-16&to=2026-12-18");
+    expect(screen.getByLabelText("Date added, first day")).toHaveValue(
+      "2026-12-16",
+    );
+    await user.click(
+      await screen.findByRole("checkbox", { name: /Customer 1$/ }),
+    );
+    await user.click(screen.getByRole("button", { name: /^Select all/ }));
+    await waitFor(() =>
+      expect(
+        mocks.api.mock.calls
+          .map(([p]) => p)
+          .filter((p) => p.startsWith("/leads/all/selection?"))
+          .at(-1),
+      ).toContain("from=2026-12-16&to=2026-12-18"),
+    );
+    await user.click(chip);
+    await waitFor(() => expect(listCalls().at(-1)).not.toContain("from="));
+    expect(address()).not.toContain("to=");
+  });
+
+  it("shows every lead when the address has no real date (update 108)", async () => {
+    open("/leads?from=2026-02-31&to=soon");
+    await screen.findByText("Customer 1");
+    expect(listCalls().at(-1)).not.toContain("from=");
+    expect(screen.queryByText(/Added:/)).toBe(null);
+  });
+
   it("returns from a lead to the same search, filters and page", async () => {
     const user = userEvent.setup();
     open(`/leads?q=Customer&source=Meta&page=2`);

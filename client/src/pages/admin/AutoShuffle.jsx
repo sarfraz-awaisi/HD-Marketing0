@@ -50,8 +50,10 @@ import { reasonLabels, reviewLabels, ruleLabels } from "../../lib/autoShuffle";
 // (not the CRM's work days), and receivers are no longer checked for recent
 // work (update 100), their own day off or their shift end; approved leave,
 // teams, earlier agents and the limits still apply.
+// Update 108: nor does a lead go to an agent with 3 answered calls on it.
 const blockLabels = {
   team_only: "team members only",
+  worked_3_times: "already worked it 3 times",
   earlier_agents: "earlier agents",
   leave: "leave",
   day_off: "day off",
@@ -190,6 +192,11 @@ export default function AutoShuffle() {
             undone for 48 hours.
           </li>
           <li>Do Not Contact leads are never moved.</li>
+          <li>
+            An agent who has already worked a lead 3 times never receives it
+            again. Only calls the customer answered count; No answer, Busy,
+            Number off and Wrong number do not.
+          </li>
           <li>
             A protected pipeline lead stays with its agent until it goes the
             protected working days without customer contact; then it is listed
@@ -483,6 +490,8 @@ function SettingsForm({ data }) {
             </span>
             <span id="shuffle-previous-hint" className="shuffle-field__hint">
               When off, a lead never goes back to an agent who already had it.
+              When on, it can, until that agent has worked it 3 times
+              (answered calls only).
             </span>
           </span>
         </label>

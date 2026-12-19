@@ -613,15 +613,17 @@ export function crmRouter(db, options = {}) {
   // worked out in the database across every page; the database refuses
   // anyone but an active agent. Numbers are shown as in the leads list.
   // Update 065: the country filter, refused by lists from before 065.
-  const countryRefusal = (q, refusal, error) =>
-    q.country && error.message === refusal
-      ? Object.assign(
-          new Error(
-            "The Country filter needs CRM database update 065 after 064.",
-          ),
-          { status: 503 },
-        )
+  // Update 108: so is the date filter, by lists from before 108.
+  const countryRefusal = (q, refusal, error) => {
+    const needs =
+      q.from || q.to
+        ? "The date filter needs CRM database update 108 after 107."
+        : q.country &&
+          "The Country filter needs CRM database update 065 after 064.";
+    return needs && error.message === refusal
+      ? Object.assign(new Error(needs), { status: 503 })
       : error;
+  };
   // The countries a lead's number can be from, for the Country filter
   // (update 065): every country the phone-number library knows.
   router.get("/phone-countries", (req, res) =>

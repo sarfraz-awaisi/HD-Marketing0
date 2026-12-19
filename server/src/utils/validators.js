@@ -242,6 +242,16 @@ const countryFilter = z
     message: "Choose a country from the list",
   })
   .optional();
+// Update 108: one Pakistan day or several, both included (the day a lead was
+// added for administrators, the day it was assigned to them for agents).
+const leadDay = z.iso
+  .date()
+  .refine((day) => day >= "2000-01-01", { message: "Choose a valid date" })
+  .optional();
+const daysInOrder = [
+  (q) => !(q.from && q.to && q.from > q.to),
+  { message: "The first day must not be after the last day" },
+];
 // An agent's own leads (update 052): Assigned leads or the Lead pipeline.
 // Search: a customer's name or contact number in any common format (053).
 // Update 093: an agent's leads that are no longer theirs, read-only: search
@@ -297,9 +307,12 @@ export const agentLeadsQuery = z
     protection: z
       .enum(["protected", "unprotected", "attention", "review"])
       .optional(),
+    from: leadDay,
+    to: leadDay,
     page: z.coerce.number().int().min(1).max(100000).default(1),
   })
-  .strict();
+  .strict()
+  .refine(...daysInOrder);
 // Administrators' All leads (update 057): search by a customer's name or
 // contact number (as agents search) or an HD number written with HD; the
 // filters apply together. An agent's leads are assigned ones. Update 058
@@ -380,12 +393,15 @@ export const adminLeadsQuery = z
     country: countryFilter,
     // Update 075: Lead usage, exactly 2–5 different agents.
     usage: z.enum(["2", "3", "4", "5"]).transform(Number).optional(),
+    from: leadDay,
+    to: leadDay,
     page: z.coerce.number().int().min(1).max(100000).default(1),
     // Update 086: Select all takes only the first leads of the list, as
     // many as asked (update 087).
     first: z.coerce.number().int().min(1).max(100000).optional(),
   })
   .strict()
+  .refine(...daysInOrder)
   .refine((q) => !(q.agent && q.assignment === "unassigned"), {
     message: "An agent's leads are assigned leads",
   })

@@ -329,6 +329,52 @@ describe("Assigned leads", () => {
 });
 
 describe("Lead pipeline", () => {
+  it("shows the leads received on one day, then on several, in the address and as a removable filter (update 108)", async () => {
+    const user = userEvent.setup();
+    open("/leads");
+    const first = await screen.findByLabelText("Date received, first day");
+    const last = screen.getByLabelText("Date received, last day");
+    // One day: choosing it is enough.
+    fireEvent.change(first, { target: { value: "2026-12-18" } });
+    await waitFor(() =>
+      expect(listCalls().at(-1)).toMatchObject({
+        from: "2026-12-18",
+        to: "2026-12-18",
+        page: "1",
+      }),
+    );
+    expect(last).toHaveValue("2026-12-18");
+    const chips = screen.getByRole("group", { name: "Active filters" });
+    expect(
+      within(chips).getByRole("button", { name: /Received: 18 Dec 2026$/ }),
+    ).toBeInTheDocument();
+    // Several days.
+    fireEvent.change(first, { target: { value: "2026-12-16" } });
+    await waitFor(() =>
+      expect(listCalls().at(-1)).toMatchObject({
+        from: "2026-12-16",
+        to: "2026-12-18",
+      }),
+    );
+    // A last day before the first moves the first with it.
+    fireEvent.change(last, { target: { value: "2026-12-15" } });
+    await waitFor(() =>
+      expect(listCalls().at(-1)).toMatchObject({
+        from: "2026-12-15",
+        to: "2026-12-15",
+      }),
+    );
+    // A year still being typed asks for nothing.
+    const asked = listCalls().length;
+    fireEvent.change(first, { target: { value: "0202-12-15" } });
+    expect(first).toHaveValue("0202-12-15");
+    expect(listCalls()).toHaveLength(asked);
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
+    await waitFor(() => expect(listCalls().at(-1)).not.toHaveProperty("from"));
+    expect(listCalls().at(-1)).not.toHaveProperty("to");
+    expect(last).toHaveValue("");
+  });
+
   it("filters by temperature and the latest call's outcome together, with no status filter", async () => {
     const user = userEvent.setup();
     leads = [

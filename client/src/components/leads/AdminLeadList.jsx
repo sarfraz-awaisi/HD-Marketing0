@@ -28,6 +28,7 @@ import LeadPhone from "./LeadPhone";
 import CallDialog from "../calls/CallDialog";
 import DeleteLeadsDialog from "./DeleteLeadsDialog";
 import { ActiveFilters, LeadSearch } from "./LeadSearch";
+import LeadDates, { leadDaysQuery, leadDaysText } from "./LeadDates";
 import CountryFilter from "./CountryFilter";
 import { countryLabel } from "../../lib/countries";
 import { CustomerCell, LastCallCell } from "./LeadCells";
@@ -80,6 +81,7 @@ import {
 // since receiving them (the agent filter is then the current agents), and
 // Assign to agents there takes as many leads as asked from each current
 // agent, newest first.
+// Update 108: the date filter keeps the leads added on one day or on several.
 const callLabels = {
   uncalled: "New",
   missed: "Missed first call",
@@ -106,6 +108,8 @@ const keys = [
   "country",
   "usage",
   "team",
+  "from",
+  "to",
   "page",
 ];
 const neverKeys = ["q", "category", "agent", "outcomes", "page"];
@@ -143,6 +147,8 @@ const query = (f, neverAssigned = false) =>
         ...(f.usage ? { usage: f.usage } : {}),
         // Update 098: one team's leads, or the company pool (none).
         ...(f.team ? { team: f.team } : {}),
+        // Update 108: the days the leads were added.
+        ...leadDaysQuery(f),
       };
 const plural = (n, one, many = one + "s") =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -246,6 +252,9 @@ export default function AdminLeadList({ neverAssigned = false }) {
     fileOptions.find((x) => x.id === id)?.file_name || "Selected file";
   const chips = [
     ...(f.q ? [[`Search: ${f.q}`, () => set({ q: null })]] : []),
+    ...(!neverAssigned && leadDaysText(f)
+      ? [[`Added: ${leadDaysText(f)}`, () => set({ from: null, to: null })]]
+      : []),
     ...(f.team
       ? [[`Team: ${teamName(f.team)}`, () => set({ team: null })]]
       : []),
@@ -405,6 +414,9 @@ export default function AdminLeadList({ neverAssigned = false }) {
       </p>
       <div className="toolbar lead-toolbar">
         <LeadSearch value={f.q} onSearch={(text) => set({ q: text })} />
+        {!neverAssigned && (
+          <LeadDates label="Date added" value={f} onChange={set} />
+        )}
         {!neverAssigned && (
           <select
             aria-label="Filter by assignment"
