@@ -106,11 +106,8 @@ jobs:
       # production dependencies).
       - run: node scripts/audit-gate.mjs
         if: steps.turn.outputs.release == 'true'
-      # CI already passed for this exact commit. A test that fails only
-      # sometimes gets one more run; a real failure fails twice.
-      - name: Run every test again
-        if: steps.turn.outputs.release == 'true'
-        run: npm test || { echo "::warning::A test failed; running every test once more"; npm test; }
+      # The tests are not repeated here: production.yml starts this job only
+      # after CI ran every one of them on this exact commit and passed.
       - run: python3 deploy/production/check.py
         if: steps.turn.outputs.release == 'true'
       - run: python3 -m unittest discover -s deploy/production/tests -v

@@ -51,6 +51,19 @@ def errors(workflows):
     if not ("actions/workflows/ci.yml/runs" in production and "status=success" in production
             and re.search(r"needs: ci-evidence", production)):
         found.append("production.yml: must require a successful CI run of the release commit")
+    # The release does not repeat the tests: that CI run is the only proof, so
+    # every one of its parts must count.
+    ci = code(workflows.get("ci.yml", ""))
+    jobs = re.findall(r"^  ([a-z][a-z0-9_-]*):[ \t]*$", ci[ci.find("\njobs:"):], re.M)
+    needs = re.search(r"^  validate:\n    needs: \[([^\]]*)\]\n    if: always\(\)\n", ci, re.M)
+    needed = [name.strip() for name in needs.group(1).split(",")] if needs else []
+    if not (needed and sorted(needed) == sorted(set(jobs) - {"validate"})
+            and '[[ "$RESULTS" == "' + " ".join(["success"] * len(needed)) + '" ]]' in ci):
+        found.append("ci.yml: validate must require the success of every other job")
+    if not (re.search(r"^  push:\n    branches: \[main\]$", ci, re.M) and "continue-on-error" not in ci
+            and 'npm run test -w server -- --shard="$PART"' in ci and "/${{ strategy.job-total }}" in ci
+            and "npm run test -w client" in ci):
+        found.append("ci.yml: must run every server and page test on main, or a release would go out untested")
     # A reusable workflow gets only the secrets its caller passes, environment
     # secrets included; pass the two deployment secrets by name and nothing else.
     names = ("DEPLOY_SSH_KEY", "DEPLOY_KNOWN_HOSTS")
