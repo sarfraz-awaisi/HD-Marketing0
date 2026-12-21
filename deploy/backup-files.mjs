@@ -489,12 +489,16 @@ export async function verifyBaseline(env, identity) {
     });
     tar.stdin.on("error", () => {});
     opened.stdin.on("error", () => {});
+    // Linux's tar stops reading at the archive's end mark, before the padding
+    // after it. Read the rest so age can finish; a cut or damaged archive
+    // still fails tar, age or the comparison below.
+    opened.stdout.pipe(tar.stdin);
+    tar.stdin.once("close", () => opened.stdout.resume());
     await Promise.all([
       pipeline(
         createReadStream(join(dir, basename(state.archive))),
         opened.stdin,
       ),
-      pipeline(opened.stdout, tar.stdin),
       exit(opened, "age"),
       exit(tar, "tar"),
     ]);

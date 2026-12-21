@@ -99,42 +99,50 @@ async function cafEnded() {
   return read("caf");
 }
 
-onMac("runs both parts after 21:30, records success and releases lock and sleep assertion", async () => {
-  await mark("database", CUTOFF - 86400 + 60);
-  await mark("files", CUTOFF - 86400 + 60);
-  const r = run(CUTOFF + 60);
-  expect(r.status).toBe(0);
-  expect(r.stdout).toContain("== 2026-12-03 21:31:00 HD Marketing CRM backup");
-  expect((await read("calls")).trim().split("\n")).toEqual([
-    "backup.mjs",
-    "backup-files.mjs",
-  ]);
-  expect((await marker("database")).trim()).toBe(String(CUTOFF + 60));
-  expect((await marker("files")).trim()).toBe(String(CUTOFF + 60));
-  const caf = await cafEnded();
-  expect(caf).toMatch(/^start -i -s -w \d+\n/);
-  expect(caf).toContain("ended");
-  expect(await exists(join(dir, "run.lock"))).toBe(false);
-});
-
-onMac("logs each failed attempt, keeps no database success, still runs files (partial)", async () => {
-  const r = run(CUTOFF + 60, { FAKE_DB: "fail" });
-  expect(r.status).toBe(1);
-  for (const k of [1, 2, 3])
+onMac(
+  "runs both parts after 21:30, records success and releases lock and sleep assertion",
+  async () => {
+    await mark("database", CUTOFF - 86400 + 60);
+    await mark("files", CUTOFF - 86400 + 60);
+    const r = run(CUTOFF + 60);
+    expect(r.status).toBe(0);
     expect(r.stdout).toContain(
-      `database backup attempt ${k} of 3 failed (exit 3).`,
+      "== 2026-12-03 21:31:00 HD Marketing CRM backup",
     );
-  expect((await read("calls")).trim().split("\n")).toEqual([
-    "backup.mjs",
-    "backup.mjs",
-    "backup.mjs",
-    "backup-files.mjs",
-  ]);
-  expect(await marker("database")).toBe("");
-  expect((await marker("files")).trim()).toBe(String(CUTOFF + 60));
-  expect(await cafEnded()).toContain("ended");
-  expect(await exists(join(dir, "run.lock"))).toBe(false);
-});
+    expect((await read("calls")).trim().split("\n")).toEqual([
+      "backup.mjs",
+      "backup-files.mjs",
+    ]);
+    expect((await marker("database")).trim()).toBe(String(CUTOFF + 60));
+    expect((await marker("files")).trim()).toBe(String(CUTOFF + 60));
+    const caf = await cafEnded();
+    expect(caf).toMatch(/^start -i -s -w \d+\n/);
+    expect(caf).toContain("ended");
+    expect(await exists(join(dir, "run.lock"))).toBe(false);
+  },
+);
+
+onMac(
+  "logs each failed attempt, keeps no database success, still runs files (partial)",
+  async () => {
+    const r = run(CUTOFF + 60, { FAKE_DB: "fail" });
+    expect(r.status).toBe(1);
+    for (const k of [1, 2, 3])
+      expect(r.stdout).toContain(
+        `database backup attempt ${k} of 3 failed (exit 3).`,
+      );
+    expect((await read("calls")).trim().split("\n")).toEqual([
+      "backup.mjs",
+      "backup.mjs",
+      "backup.mjs",
+      "backup-files.mjs",
+    ]);
+    expect(await marker("database")).toBe("");
+    expect((await marker("files")).trim()).toBe(String(CUTOFF + 60));
+    expect(await cafEnded()).toContain("ended");
+    expect(await exists(join(dir, "run.lock"))).toBe(false);
+  },
+);
 
 onMac("retries and succeeds on a later attempt", async () => {
   const r = run(CUTOFF + 60, { FAKE_DB: "fail1" });
@@ -143,15 +151,18 @@ onMac("retries and succeeds on a later attempt", async () => {
   expect((await marker("database")).trim()).toBe(String(CUTOFF + 60));
 });
 
-onMac("does not repeat a full backup completed shortly before 21:30 (no duplicate run)", async () => {
-  await mark("database", CUTOFF - 25 * 60);
-  await mark("files", CUTOFF - 25 * 60);
-  const r = run(CUTOFF + 60);
-  expect(r.status).toBe(0);
-  expect(r.stdout).toBe("");
-  expect(await read("calls")).toBe("");
-  expect(await read("caf")).toBe("");
-});
+onMac(
+  "does not repeat a full backup completed shortly before 21:30 (no duplicate run)",
+  async () => {
+    await mark("database", CUTOFF - 25 * 60);
+    await mark("files", CUTOFF - 25 * 60);
+    const r = run(CUTOFF + 60);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe("");
+    expect(await read("calls")).toBe("");
+    expect(await read("caf")).toBe("");
+  },
+);
 
 onMac("runs only the part that has not succeeded for the day", async () => {
   await mark("database", CUTOFF - 25 * 60);
@@ -160,74 +171,89 @@ onMac("runs only the part that has not succeeded for the day", async () => {
   expect((await read("calls")).trim()).toBe("backup-files.mjs");
 });
 
-onMac("treats the three-hour window and the 21:30 boundary exactly", async () => {
-  await mark("database", CUTOFF - 10800);
-  await mark("files", CUTOFF - 10801);
-  run(CUTOFF + 60);
-  expect((await read("calls")).trim()).toBe("backup-files.mjs");
-  await rm(join(root, "calls"));
-  await mark("database", CUTOFF - 86400 + 60);
-  await mark("files", CUTOFF - 86400 + 60);
-  expect(run(CUTOFF - 1).stdout).toBe(""); // 21:29:59: yesterday's backup still counts
-  expect(await read("calls")).toBe("");
-  run(CUTOFF); // 21:30:00: due
-  expect((await read("calls")).trim().split("\n")).toHaveLength(2);
-});
+onMac(
+  "treats the three-hour window and the 21:30 boundary exactly",
+  async () => {
+    await mark("database", CUTOFF - 10800);
+    await mark("files", CUTOFF - 10801);
+    run(CUTOFF + 60);
+    expect((await read("calls")).trim()).toBe("backup-files.mjs");
+    await rm(join(root, "calls"));
+    await mark("database", CUTOFF - 86400 + 60);
+    await mark("files", CUTOFF - 86400 + 60);
+    expect(run(CUTOFF - 1).stdout).toBe(""); // 21:29:59: yesterday's backup still counts
+    expect(await read("calls")).toBe("");
+    run(CUTOFF); // 21:30:00: due
+    expect((await read("calls")).trim().split("\n")).toHaveLength(2);
+  },
+);
 
-onMac("catches up when the last success is over 24 hours old, before 21:30", async () => {
-  await mark("database", CUTOFF - 86400 - 7200);
-  await mark("files", CUTOFF - 86400 - 7200);
-  expect(run(CUTOFF - 7200 + 60).status).toBe(0);
-  expect((await read("calls")).trim().split("\n")).toHaveLength(2);
-});
+onMac(
+  "catches up when the last success is over 24 hours old, before 21:30",
+  async () => {
+    await mark("database", CUTOFF - 86400 - 7200);
+    await mark("files", CUTOFF - 86400 - 7200);
+    expect(run(CUTOFF - 7200 + 60).status).toBe(0);
+    expect((await read("calls")).trim().split("\n")).toHaveLength(2);
+  },
+);
 
-onMac("never mistakes a damaged or future success record for a backup", async () => {
-  await writeFile(join(dir, "last-database-success"), "partial\n");
-  await mark("files", CUTOFF + 999999);
-  run(CUTOFF + 60);
-  expect((await read("calls")).trim().split("\n")).toEqual([
-    "backup.mjs",
-    "backup-files.mjs",
-  ]);
-});
+onMac(
+  "never mistakes a damaged or future success record for a backup",
+  async () => {
+    await writeFile(join(dir, "last-database-success"), "partial\n");
+    await mark("files", CUTOFF + 999999);
+    run(CUTOFF + 60);
+    expect((await read("calls")).trim().split("\n")).toEqual([
+      "backup.mjs",
+      "backup-files.mjs",
+    ]);
+  },
+);
 
-onMac("respects a fresh lock, replaces a stale one, and forces a run when asked", async () => {
-  await mkdir(join(dir, "run.lock"));
-  expect(run(CUTOFF + 60).status).toBe(0);
-  expect(await read("calls")).toBe("");
-  const old = new Date(Date.now() - 4 * 3600000);
-  await utimes(join(dir, "run.lock"), old, old);
-  run(CUTOFF + 60);
-  expect((await read("calls")).trim().split("\n")).toHaveLength(2);
-  expect(await exists(join(dir, "run.lock"))).toBe(false);
-  await rm(join(root, "calls"));
-  run(CUTOFF + 120, { HD_CRM_BACKUP_FORCE: "1" });
-  expect((await read("calls")).trim().split("\n")).toHaveLength(2);
-});
+onMac(
+  "respects a fresh lock, replaces a stale one, and forces a run when asked",
+  async () => {
+    await mkdir(join(dir, "run.lock"));
+    expect(run(CUTOFF + 60).status).toBe(0);
+    expect(await read("calls")).toBe("");
+    const old = new Date(Date.now() - 4 * 3600000);
+    await utimes(join(dir, "run.lock"), old, old);
+    run(CUTOFF + 60);
+    expect((await read("calls")).trim().split("\n")).toHaveLength(2);
+    expect(await exists(join(dir, "run.lock"))).toBe(false);
+    await rm(join(root, "calls"));
+    run(CUTOFF + 120, { HD_CRM_BACKUP_FORCE: "1" });
+    expect((await read("calls")).trim().split("\n")).toHaveLength(2);
+  },
+);
 
-onMac("never replaces an old lock whose backup process is still running", async () => {
-  const { spawn } = await import("node:child_process");
-  const holder = spawn("/bin/sleep", ["30"]);
-  const started = spawnSync(
-    "/bin/ps",
-    ["-o", "lstart=", "-p", String(holder.pid)],
-    { encoding: "utf8" },
-  )
-    .stdout.replace(/ +/g, " ")
-    .trim();
-  await mkdir(join(dir, "run.lock"));
-  await writeFile(
-    join(dir, "run.lock", "holder"),
-    `${holder.pid} ${started}\n`,
-  );
-  const old = new Date(Date.now() - 4 * 3600000);
-  await utimes(join(dir, "run.lock"), old, old);
-  expect(run(CUTOFF + 60).status).toBe(0);
-  expect(await read("calls")).toBe("");
-  expect(await exists(join(dir, "run.lock", "holder"))).toBe(true);
-  holder.kill();
-  await new Promise((r) => holder.once("exit", r));
-  run(CUTOFF + 60); // holder gone: the stale lock is replaced
-  expect((await read("calls")).trim().split("\n")).toHaveLength(2);
-  expect(await exists(join(dir, "run.lock"))).toBe(false);
-});
+onMac(
+  "never replaces an old lock whose backup process is still running",
+  async () => {
+    const { spawn } = await import("node:child_process");
+    const holder = spawn("/bin/sleep", ["30"]);
+    const started = spawnSync(
+      "/bin/ps",
+      ["-o", "lstart=", "-p", String(holder.pid)],
+      { encoding: "utf8" },
+    )
+      .stdout.replace(/ +/g, " ")
+      .trim();
+    await mkdir(join(dir, "run.lock"));
+    await writeFile(
+      join(dir, "run.lock", "holder"),
+      `${holder.pid} ${started}\n`,
+    );
+    const old = new Date(Date.now() - 4 * 3600000);
+    await utimes(join(dir, "run.lock"), old, old);
+    expect(run(CUTOFF + 60).status).toBe(0);
+    expect(await read("calls")).toBe("");
+    expect(await exists(join(dir, "run.lock", "holder"))).toBe(true);
+    holder.kill();
+    await new Promise((r) => holder.once("exit", r));
+    run(CUTOFF + 60); // holder gone: the stale lock is replaced
+    expect((await read("calls")).trim().split("\n")).toHaveLength(2);
+    expect(await exists(join(dir, "run.lock"))).toBe(false);
+  },
+);

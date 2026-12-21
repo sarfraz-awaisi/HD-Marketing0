@@ -284,6 +284,42 @@ it("refuses incremental mode until a validation run is verified against its arch
   expect(b.filename).toBeTruthy();
 });
 
+it("verifies with a tar that stops reading at the archive's end, like Linux's", async () => {
+  const saved = await runFileBackup(
+    { ...env, STORAGE_MODE: "archive+incremental" },
+    storage,
+  );
+  const size =
+    (await readFile(join(env.BACKUP_DIR, saved.filename))).length - 4;
+  await writeFile(
+    join(root, "bin", "tar"),
+    `#!/bin/bash\nhead -c ${size} | /usr/bin/tar "$@"\n`,
+    { mode: 0o700 },
+  );
+  // Padding still arrives after tar has finished.
+  const age = join(root, "bin", "age");
+  const plain = "process.stdout.write(b.subarray(4));";
+  const script = await readFile(age, "utf8");
+  expect(script).toContain(plain);
+  await writeFile(
+    age,
+    script.replace(
+      plain,
+      plain +
+        `if(b.length===${size + 4})setTimeout(()=>process.stdout.write(Buffer.alloc(300000)),400);`,
+    ),
+    { mode: 0o700 },
+  );
+  const { verifyBaseline } = await import("../../deploy/backup-files.mjs");
+  expect(await verifyBaseline(env, join(root, "key"))).toEqual({ files: 4 });
+  // An archive cut short is still refused.
+  const file = join(env.BACKUP_DIR, saved.filename);
+  await writeFile(file, (await readFile(file)).subarray(0, 700));
+  await rm(join(sdir(), "verified.json"));
+  await expect(verifyBaseline(env, join(root, "key"))).rejects.toThrow();
+  expect(existsSync(join(sdir(), "verified.json"))).toBe(false);
+});
+
 it("checks free disk space first; a shortage fails only the snapshot, never the archive", async () => {
   const low = await runFileBackup(
     {
