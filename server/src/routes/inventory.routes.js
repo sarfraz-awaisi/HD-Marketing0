@@ -7,6 +7,12 @@ import { maskAgentResponse } from "../middleware/phoneProtection.js";
 import { cleanupPropertyPhotos } from "../jobs/cleanupPropertyPhotos.js";
 import { cleanupPropertyDocuments } from "../jobs/cleanupPropertyDocuments.js";
 import { validatePropertyPdf } from "../services/documentFiles.js";
+import {
+  cardLinks,
+  photoLinks,
+  smallPhoto,
+  withSmall,
+} from "../services/photoLinks.js";
 import { signatureType } from "../utils/imageType.js";
 import {
   uuid,
@@ -64,19 +70,17 @@ export const documentLimit = () =>
       Math.max(1, Number(process.env.PROPERTY_DOCUMENT_MAX_MB) || 20),
     ) * 1048576,
   );
-// Storage paths stay on the server; cards get a short-lived signed cover URL.
+// Storage paths stay on the server; cards get a signed cover link.
 async function withCovers(db, rows, signed) {
   const paths = signed ? rows.filter((r) => r.cover_path) : [];
   let urls = new Map();
   if (paths.length) {
-    const result = await bucket(db).createSignedUrls(
+    const result = await cardLinks(
+      db,
       paths.map((r) => r.cover_path),
-      60,
     );
     if (!result.error)
-      urls = new Map(
-        paths.map((r, i) => [r.id, result.data?.[i]?.signedUrl || null]),
-      );
+      urls = new Map(paths.map((r, i) => [r.id, result.data[i]]));
   }
   return rows.map(({ cover_path, cover_photo_id, ...row }) =>
     signed
@@ -109,10 +113,14 @@ const missingFile = (error) =>
   /not.?found/i.test(error?.message || "");
 export function inventoryRouter(db) {
   const router = Router();
+  // The picture, and its small copy for the cards when the browser made one.
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 5 * 1024 * 1024, files: 1 },
-  });
+    limits: { fileSize: 5 * 1024 * 1024, files: 2 },
+  }).fields([
+    { name: "file", maxCount: 1 },
+    { name: "small", maxCount: 1 },
+  ]);
   const maxDocument = documentLimit();
   const documentUpload = multer({
     storage: multer.memoryStorage(),
@@ -248,9 +256,9 @@ export function inventoryRouter(db) {
       p_property: uuid.parse(req.params.id),
     });
     if (!photos.length) return res.json([]);
-    const signed = await bucket(db).createSignedUrls(
+    const signed = await photoLinks(
+      db,
       photos.map((photo) => photo.storage_path),
-      60,
     );
     if (signed.error)
       throw Object.assign(new Error("Property pictures could not be loaded."), {
@@ -259,56 +267,62 @@ export function inventoryRouter(db) {
     res.json(
       photos.map((photo, i) => ({
         id: photo.id,
-        url: signed.data?.[i]?.signedUrl || null,
+        url: signed.data[i],
       })),
     );
   });
   // Like before 041, uploads use only the general per-user limit, so saving a
   // property with many pictures is never cut off part-way.
-  router.post(
-    "/properties/:id/photos",
-    upload.single("file"),
-    async (req, res) => {
-      const id = uuid.parse(req.params.id);
-      // Ownership is checked before anything reaches Storage.
-      const access = await rpc(req, "inventory_access", {
-        p_property: id,
-        p_write: true,
+  router.post("/properties/:id/photos", upload, async (req, res) => {
+    const id = uuid.parse(req.params.id);
+    // Ownership is checked before anything reaches Storage.
+    const access = await rpc(req, "inventory_access", {
+      p_property: id,
+      p_write: true,
+    });
+    if (access.photo_count >= 20)
+      throw Object.assign(new Error("A property can have up to 20 pictures"), {
+        status: 409,
       });
-      if (access.photo_count >= 20)
-        throw Object.assign(
-          new Error("A property can have up to 20 pictures"),
-          { status: 409 },
-        );
-      const type = signatureType(req.file?.buffer);
-      if (!req.file || !type || type !== req.file.mimetype)
-        throw Object.assign(
-          new Error("Upload a valid JPEG, PNG or WebP under 5 MB"),
-          { status: 400 },
-        );
-      const path = `${id}/${crypto.randomUUID()}`;
-      const stored = await bucket(db).upload(path, req.file.buffer, {
-        contentType: type,
-      });
-      if (stored.error)
-        throw Object.assign(
-          new Error("The picture could not be uploaded. Please try again."),
-          { status: 503 },
-        );
-      try {
-        res.status(201).json(
-          await rpc(req, "inventory_photo_add", {
-            p_property: id,
-            p_path: path,
-            p_request: req.id,
-          }),
-        );
-      } catch (error) {
-        await bucket(db).remove([path]);
-        throw error;
-      }
-    },
-  );
+    const [file] = req.files?.file || [],
+      [small] = req.files?.small || [];
+    const valid = (picture) =>
+      picture && signatureType(picture.buffer) === picture.mimetype;
+    if (!valid(file) || (small && !valid(small)))
+      throw Object.assign(
+        new Error("Upload a valid JPEG, PNG or WebP under 5 MB"),
+        { status: 400 },
+      );
+    const path = `${id}/${crypto.randomUUID()}`;
+    const stored = await bucket(db).upload(path, file.buffer, {
+      contentType: file.mimetype,
+    });
+    if (stored.error)
+      throw Object.assign(
+        new Error("The picture could not be uploaded. Please try again."),
+        { status: 503 },
+      );
+    try {
+      // Without its small copy a picture still works: cards show the
+      // picture itself.
+      if (small)
+        await bucket(db)
+          .upload(smallPhoto(path), small.buffer, {
+            contentType: small.mimetype,
+          })
+          .catch(() => {});
+      res.status(201).json(
+        await rpc(req, "inventory_photo_add", {
+          p_property: id,
+          p_path: path,
+          p_request: req.id,
+        }),
+      );
+    } catch (error) {
+      await bucket(db).remove(withSmall([path]));
+      throw error;
+    }
+  });
   // Adds an agent's listing to Admin Properties as an independent copy
   // (update 044). Each picture, and since update 054 each PDF document, is
   // copied to a new Storage file reserved by SQL, so the copy never shares a
@@ -345,6 +359,16 @@ export function inventoryRouter(db) {
             );
           copied.push(photo.to);
         }
+        // Their small copies, where they have one.
+        await Promise.all(
+          plan.photos
+            .filter((photo) => copied.includes(photo.to))
+            .map((photo) =>
+              bucket(db)
+                .copy(smallPhoto(photo.from), smallPhoto(photo.to))
+                .catch(() => {}),
+            ),
+        );
         for (const doc of documents) {
           const { error } = await documentBucket(db).copy(doc.from, doc.to);
           // A document already missing from Storage is skipped.
@@ -394,7 +418,7 @@ export function inventoryRouter(db) {
     // Only this attempt's copies: every path is under the new property id.
     try {
       if (copied.length) {
-        const removed = await bucket(db).remove(copied);
+        const removed = await bucket(db).remove(withSmall(copied));
         if (!removed.error) await cleanupPropertyPhotos(db, copyId);
       }
     } catch {

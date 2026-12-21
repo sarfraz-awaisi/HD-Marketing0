@@ -14,10 +14,7 @@ import { usePropertyPhotos } from "../../lib/usePropertyPhotos";
 import { Button } from "../common/UI";
 export default function PropertyCard({ property, onView }) {
   const batched = Object.hasOwn(property, "cover_photo");
-  const photos = usePropertyPhotos(property.id, {
-    refresh: false,
-    enabled: !batched,
-  });
+  const photos = usePropertyPhotos(property.id, { enabled: !batched });
   const [failedUrl, setFailedUrl] = useState(null);
   const retried = useRef(false);
   // The cover is deliberately kept separate from the complete gallery cache.
@@ -44,11 +41,11 @@ export default function PropertyCard({ property, onView }) {
             }}
             onError={() => {
               setFailedUrl(cover.url);
-              // Renew an expired lazy-loaded URL once. Loaded card pictures do
-              // not need polling; the open gallery refreshes the shared cache.
+              // Ask for the link again and try once more, even when it is the
+              // same link: the connection may only have dropped for a moment.
               if (!retried.current) {
                 retried.current = true;
-                void photos.refetch();
+                void photos.refetch().then(() => setFailedUrl(null));
               }
             }}
           />

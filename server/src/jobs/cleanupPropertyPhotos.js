@@ -1,3 +1,4 @@
+import { withSmall } from "../services/photoLinks.js";
 // Queue rows remain until Storage confirms removal. Repeating removal is safe
 // if another worker or a previous interrupted attempt already removed a file.
 // Rows not yet due are pictures reserved for a promotion still in progress
@@ -16,7 +17,7 @@ export async function cleanupPropertyPhotos(db, propertyId) {
   if (!rows.length) return { processed: 0 };
   const removed = await db.storage
     .from("property-photos")
-    .remove(rows.map((row) => row.storage_path));
+    .remove(withSmall(rows.map((row) => row.storage_path)));
   if (removed.error) throw new Error("Property photo cleanup will retry");
   const completed = await db
     .from("property_photo_cleanup")

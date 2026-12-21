@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../lib/api";
+import { photoForm } from "../../lib/shrinkPhoto";
 import { usePropertyPhotos } from "../../lib/usePropertyPhotos";
 import { Button, ErrorBox } from "../common/UI";
 // canManage: the viewer may change this property's pictures (administrators
@@ -103,12 +104,10 @@ export default function PhotoGallery({ propertyId, canManage = false }) {
                 setError("Maximum upload size is 5 MB");
                 return;
               }
-              const body = new FormData();
-              body.append("file", file);
-              await run(() =>
+              await run(async () =>
                 api("/properties/" + propertyId + "/photos", {
                   method: "POST",
-                  body,
+                  body: await photoForm(file),
                 }),
               );
               e.target.value = "";

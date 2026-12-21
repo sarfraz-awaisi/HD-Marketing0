@@ -317,6 +317,20 @@ describe("adding an agent listing to Admin Properties", () => {
     expect(audit.metadata).toMatchObject({ photo_count: 1, photos_missing: 1 });
   });
 
+  it("copies a picture's small copy for the cards too, where it has one", async () => {
+    const source = await agentListing();
+    const [first, second] = await photoRows(source.id);
+    files.set(first.storage_path + "-small", Buffer.from("small"));
+    const { body } = await promote(admin, source.id);
+    expect(body).toMatchObject({ photos_missing: 0 });
+    const [copy, other] = await photoRows(body.id);
+    expect(files.get(copy.storage_path + "-small")).toEqual(
+      Buffer.from("small"),
+    );
+    expect(files.has(second.storage_path + "-small")).toBe(false);
+    expect(files.has(other.storage_path)).toBe(true);
+    expect(files.has(other.storage_path + "-small")).toBe(false);
+  });
   it("leaves no listing or copied files when copying fails part-way", async () => {
     const source = await agentListing();
     let copies = 0;
@@ -425,7 +439,9 @@ describe("adding an agent listing to Admin Properties", () => {
       p_copy: copyId,
     });
     await cleanupPropertyPhotos(jobDb, copyId);
-    expect(removed.sort()).toEqual(plan.data.photos.map((p) => p.to).sort());
+    expect(removed.sort()).toEqual(
+      plan.data.photos.flatMap((p) => [p.to, p.to + "-small"]).sort(),
+    );
     expect(plan.data.photos.every((p) => files.has(p.from))).toBe(true);
   });
 });

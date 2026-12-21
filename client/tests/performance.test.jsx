@@ -201,6 +201,51 @@ describe("responsive searches and focused invalidation", () => {
     expect(mocks.api).toHaveBeenCalledTimes(1);
     client.clear();
   });
+  it("downloads an open gallery's pictures once, however long it stays open", async () => {
+    vi.useFakeTimers();
+    try {
+      const client = new QueryClient();
+      mocks.api.mockResolvedValue([{ id: "photo", url: "/full" }]);
+      render(
+        <QueryClientProvider client={client}>
+          <PhotoGallery propertyId="property" />
+        </QueryClientProvider>,
+      );
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(screen.getByRole("img")).toHaveAttribute("src", "/full");
+      await act(() => vi.advanceTimersByTimeAsync(3600000));
+      expect(mocks.api).toHaveBeenCalledTimes(1);
+      client.clear();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("tries a cover again when its link is still the same one", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    mocks.api.mockResolvedValue([{ id: "photo", url: "/same" }]);
+    render(
+      <QueryClientProvider client={client}>
+        <PropertyCard
+          property={{
+            id: "property",
+            title: "Home",
+            photo_count: 1,
+            cover_photo: { id: "photo", url: "/same" },
+          }}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.error(screen.getByRole("img"));
+    expect(screen.queryByRole("img")).toBeNull();
+    fireEvent.error(await screen.findByRole("img"));
+    // It really is gone: no endless retries.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(mocks.api).toHaveBeenCalledTimes(1);
+    client.clear();
+  });
   it("renews a failed cover once without polling every card", async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
