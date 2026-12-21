@@ -51,9 +51,11 @@ import { reasonLabels, reviewLabels, ruleLabels } from "../../lib/autoShuffle";
 // work (update 100), their own day off or their shift end; approved leave,
 // teams, earlier agents and the limits still apply.
 // Update 108: nor does a lead go to an agent with 3 answered calls on it.
+// Update 109: Not interested leads move too, until 3 agents have heard it.
 const blockLabels = {
   team_only: "team members only",
   worked_3_times: "already worked it 3 times",
+  heard_not_interested: "already heard Not interested",
   earlier_agents: "earlier agents",
   leave: "leave",
   day_off: "day off",
@@ -99,7 +101,7 @@ const inactivityFields = [
   field("never_worked_days", "Never worked", "No saved call outcome yet.", "working days", 1, 30),
   field("interested_days", "Interested", "No meaningful contact since the Interested outcome.", "working days", 1, 30),
   field("missed_followup_days", "Missed follow-up", "Counted from the follow-up's due date.", "working days", 1, 30),
-  field("low_priority_days", "Busy / Number off / No answer", "Since the latest of the outcomes ticked below.", "working days", 1, 30),
+  field("low_priority_days", "Busy / Number off / No answer", "Since the latest of the outcomes ticked below. Not interested leads wait as long.", "working days", 1, 30),
   field(
     "protected_inactive_days",
     "Protected pipeline inactivity",
@@ -196,6 +198,12 @@ export default function AutoShuffle() {
             An agent who has already worked a lead 3 times never receives it
             again. Only calls the customer answered count; No answer, Busy,
             Number off and Wrong number do not.
+          </li>
+          <li>
+            A Not interested lead goes to an agent who has not heard it from
+            this customer yet, after all other leads. Once 3 different agents
+            have heard it, the lead is never moved again and stays on the
+            review list.
           </li>
           <li>
             A protected pipeline lead stays with its agent until it goes the
