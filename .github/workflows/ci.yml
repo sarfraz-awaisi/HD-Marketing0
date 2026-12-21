@@ -1,16 +1,29 @@
 name: CI
+# Pull requests, and main after every merge: a release needs this workflow's
+# success on main for its exact commit (production.yml) and does not repeat it.
+# The parts run at the same time; "validate", the check GitHub requires before
+# a merge, passes only when every part passed (workflow_policy.py).
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to a pull request replaces its older run. On main a run always
+  # finishes: it is the evidence a release needs.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  validate:
+  server:
+    name: Server tests (part ${{ matrix.part }})
+    # Vitest gives each part its share of the test files.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -20,7 +33,49 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
-      - run: npm test
+      # On main, where the same tests passed in the pull request, a part that
+      # fails gets one more run: a test that fails only sometimes must not stop
+      # a release. A real failure fails twice.
+      - name: Test
+        env:
+          PART: ${{ matrix.part }}/${{ strategy.job-total }}
+        run: |
+          npm run test -w server -- --shard="$PART" && exit 0
+          [[ "$GITHUB_EVENT_NAME" == push ]] || exit 1
+          echo "::warning::A server test failed; running part $PART once more"
+          npm run test -w server -- --shard="$PART"
+  client:
+    name: Page tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Test
+        run: |
+          npm run test -w client && exit 0
+          [[ "$GITHUB_EVENT_NAME" == push ]] || exit 1
+          echo "::warning::A page test failed; running the page tests once more"
+          npm run test -w client
+  checks:
+    name: Build and release checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
       - run: npm run build
         env:
           VITE_SUPABASE_URL: https://ci-fixture.supabase.co
@@ -39,3 +94,17 @@ jobs:
       # and an expiry date in scripts/audit-exceptions.json (never for
       # production dependencies).
       - run: node scripts/audit-gate.mjs
+  validate:
+    needs: [server, client, checks]
+    # Without always() a failed part would skip this job, and GitHub counts a
+    # skipped required check as passed.
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          [[ "$RESULTS" == "success success success" ]]

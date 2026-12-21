@@ -35,7 +35,7 @@ if [[ "$mode" == deploy ]]; then
   [[ "$(cat "$release/RELEASE_SHA")" == "$sha" ]] || exit 1
   cd "$release"
   # Never run setup, seeds or SQL. Build/test ran on Ubuntu CI, not this VPS.
-  npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+  npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefer-offline
   DEPLOY_ENV="$environment" node --env-file="/etc/hd-crm/$environment/server.env" deploy/production/check-target.mjs
   mkdir -p "$base/assets"
   cp -an client/dist/assets/. "$base/assets/"

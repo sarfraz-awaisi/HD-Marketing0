@@ -67,12 +67,33 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertIn("release.yml: must deploy through the protected production environment",
                       policy.errors(dict(workflows, **{"release.yml": release})))
 
+    def test_ci_counts_every_part_because_the_release_repeats_no_test(self):
+        workflows = repository()
+        ci = workflows["ci.yml"]
+        self.assertNotIn("npm test", workflows["release.yml"])
+        every = "ci.yml: validate must require the success of every other job"
+        tests = "ci.yml: must run every server and page test on main, or a release would go out untested"
+        for old, new, message in [
+            ("needs: [server, client, checks]", "needs: [client, checks]", every),
+            ("    if: always()\n", "", every),
+            ('== "success success success"', '!= ""', every),
+            ("  validate:\n", "  extra:\n    runs-on: ubuntu-24.04\n  validate:\n", every),
+            ("    branches: [main]\n", "    branches: [other]\n", tests),
+            ("npm run test -w client", "true", tests),
+            ('npm run test -w server -- --shard="$PART"', "true", tests),
+            ("${{ strategy.job-total }}", "9", tests),
+            ("      - run: npm ci\n", "      - run: npm ci\n        continue-on-error: true\n", tests),
+        ]:
+            changed = ci.replace(old, new)
+            self.assertNotEqual(changed, ci, old)
+            self.assertIn(message, policy.errors(dict(workflows, **{"ci.yml": changed})), old)
+
     def test_finds_every_refusal_before_the_long_steps(self):
         release = repository()["release.yml"]
         order = [release.index(text) for text in (
             "git rev-parse HEAD", "run: python3 deploy/production/check_reachable.py",
             "run: python3 deploy/production/choose_runner.py", "run: bash deploy/production/check-ssh.sh", "- run: npm ci",
-            "node scripts/audit-gate.mjs", "npm test", "run: bash deploy/production/remote.sh")]
+            "node scripts/audit-gate.mjs", "npm run build", "run: bash deploy/production/remote.sh")]
         self.assertEqual(order, sorted(order))
         # No secret before one runner is chosen.
         self.assertNotIn("secrets.", release[release.index("    steps:"):order[2]])

@@ -33,15 +33,15 @@ jobs:
             || { echo "::error::$RELEASE_SHA is not part of main"; exit 1; }
           # CI that is still running for this commit is waited for (30 minutes).
           runs="repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$RELEASE_SHA&event=push&per_page=100"
-          for try in {1..60}; do
+          for try in {1..180}; do
             if gh api "$runs&status=success" --jq '.workflow_runs | any(.head_branch == "main" and .conclusion == "success")' | grep -qx true; then
               echo "CI passed for $RELEASE_SHA"; exit 0
             fi
             # An unanswered question counts as still running, never as passed.
             running=$(gh api "$runs" --jq '[.workflow_runs[] | select(.head_branch == "main" and .status != "completed")] | length' || echo unknown)
             [[ "$running" != 0 ]] || break
-            echo "CI is still running for $RELEASE_SHA (check $try of 60)"
-            sleep 30
+            echo "CI is still running for $RELEASE_SHA (check $try of 180)"
+            sleep 10
           done
           echo "::error::No successful CI run of $RELEASE_SHA on main"; exit 1
   deploy:

@@ -16,8 +16,10 @@ import sys
 import time
 
 
-def reach(host, port=22, tries=4, timeout=10, wait=5, log=print):
-    """True as soon as one connection opens."""
+def reach(host, port=22, tries=3, timeout=4, wait=1, log=print):
+    """True as soon as one connection opens. A runner that can connect does so in
+    well under a second; a blocked one never does, and the others wait for its
+    answer, so it gives up within 15 seconds."""
     for attempt in range(1, tries + 1):
         try:
             with socket.create_connection((host, port), timeout=timeout):

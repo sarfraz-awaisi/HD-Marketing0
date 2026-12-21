@@ -75,7 +75,7 @@ def run_jobs():
         return json.load(response)["jobs"]
 
 
-def choose(me, reached, read=run_jobs, limit=600, pause=5, clock=time.monotonic, sleep=time.sleep, log=print):
+def choose(me, reached, read=run_jobs, limit=600, pause=2, clock=time.monotonic, sleep=time.sleep, log=print):
     """Waits up to ten minutes for the runners before this one."""
     end = clock() + limit
     while True:

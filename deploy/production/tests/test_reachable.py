@@ -21,7 +21,7 @@ class ReachableTests(unittest.TestCase):
         with socket.create_server(("127.0.0.1", 0)) as server:
             self.assertTrue(check.reach("127.0.0.1", server.getsockname()[1], wait=0, log=lines.append))
         self.assertEqual(len(lines), 1)
-        self.assertIn("(try 1 of 4)", lines[0])
+        self.assertIn("(try 1 of 3)", lines[0])
 
     def test_tries_again_and_then_gives_up(self):
         with socket.create_server(("127.0.0.1", 0)) as server:
