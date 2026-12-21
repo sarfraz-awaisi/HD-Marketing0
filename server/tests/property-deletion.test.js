@@ -343,7 +343,11 @@ describe("property delete API and file cleanup", () => {
     expect(await cleanupPropertyPhotos(database, property)).toEqual({
       processed: 1,
     });
-    expect(storageRemove).toHaveBeenCalledWith([property + "/retry"]);
+    // The picture and its small copy for the cards.
+    expect(storageRemove).toHaveBeenCalledWith([
+      property + "/retry",
+      property + "/retry-small",
+    ]);
     expect(
       await one("select id from property_photo_cleanup where property_id=$1", [
         property,

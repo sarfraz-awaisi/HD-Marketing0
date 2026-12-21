@@ -25,6 +25,7 @@ import PropertyForm from "../properties/PropertyForm";
 import PhotoGallery from "../properties/PhotoGallery";
 import PropertyDocuments from "../properties/PropertyDocuments";
 import { uploadDocument } from "../../lib/propertyDocuments";
+import { photoForm } from "../../lib/shrinkPhoto";
 import { PromoteConfirm, PromotionStatus } from "./PromotionPanel";
 
 const blankFilters = {
@@ -227,9 +228,10 @@ export default function InventoryList({
       setModal(saved);
       refresh();
       for (const picture of pictures) {
-        const body = new FormData();
-        body.append("file", picture.file);
-        await api(`/properties/${saved.id}/photos`, { method: "POST", body });
+        await api(`/properties/${saved.id}/photos`, {
+          method: "POST",
+          body: await photoForm(picture.file),
+        });
         onUploaded(picture);
         qc.invalidateQueries({ queryKey: ["photos", saved.id] });
       }

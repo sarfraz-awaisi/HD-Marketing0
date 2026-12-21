@@ -374,6 +374,83 @@ describe("administrator view of agent inventories", () => {
 });
 
 describe("property pictures", () => {
+  it("hands out the same link again, to the card and the gallery", async () => {
+    const { id } = await create(agent);
+    await upload(agent, id);
+    await upload(agent, id);
+    let signed = 0;
+    const server = createApp(
+      trustedMfaFixture({
+        ...db,
+        storage: {
+          from: () => ({
+            ...bucket,
+            createSignedUrls: async (paths) => ({
+              data: paths.map((path) => ({
+                signedUrl: `https://storage.test/${path}?token=${++signed}`,
+              })),
+            }),
+          }),
+        },
+      }),
+    );
+    const read = async (path, user = agent) =>
+      (
+        await request(server)
+          .get("/api" + path)
+          .set(as(user))
+      ).body;
+    const first = await read(`/properties/${id}/photos`);
+    expect(first).toHaveLength(2);
+    expect(await read(`/properties/${id}/photos`)).toEqual(first);
+    const card = (await read("/properties?scope=mine&covers=true")).data.find(
+      (p) => p.id === id,
+    );
+    // The card has its own, small picture; its link stays the same too.
+    expect(card.cover_photo.url).toContain("-small?token=3");
+    await read("/properties?scope=mine&covers=true");
+    expect(signed).toBe(3);
+    // Someone who may not see the property still gets no link.
+    expect(
+      JSON.stringify(await read(`/properties/${id}/photos`, other)),
+    ).not.toContain("storage.test");
+  });
+  it("keeps a small copy for the cards beside the picture", async () => {
+    const { id } = await create(agent);
+    const both = (small) =>
+      request(app())
+        .post(`/api/properties/${id}/photos`)
+        .set(as(agent))
+        .attach("file", png, { filename: "a.png", contentType: "image/png" })
+        .attach("small", small, {
+          filename: "s.png",
+          contentType: "image/png",
+        });
+    // The small copy is checked like the picture itself.
+    expect((await both(Buffer.from("not a picture"))).status).toBe(400);
+    expect(uploads).toEqual([]);
+    const small = Buffer.concat([png, Buffer.from("small")]);
+    expect((await both(small)).status).toBe(201);
+    expect(uploads[1]).toBe(uploads[0] + "-small");
+    expect(files.get(uploads[1])).toEqual(small);
+    // A small copy that could not be stored never costs the picture.
+    const stored = bucket.upload;
+    bucket.upload = async (path, body) => {
+      if (path.endsWith("-small")) throw new Error("Storage is busy");
+      return stored(path, body);
+    };
+    try {
+      expect((await both(small)).status).toBe(201);
+    } finally {
+      bucket.upload = stored;
+    }
+    expect((await get(agent, `/properties/${id}/photos`)).body).toHaveLength(2);
+    // Refused (20 pictures at most): neither copy is stored.
+    for (let i = 2; i < 20; i++) await upload(agent, id);
+    const before = files.size;
+    expect((await both(small)).status).toBe(409);
+    expect(files.size).toBe(before);
+  });
   it("lets the owning agent upload, order and remove pictures", async () => {
     const { id } = await create(agent);
     const first = await upload(agent, id);
