@@ -27,9 +27,27 @@ release="$base/releases/$sha"
 port=3101; [[ "$environment" != staging ]] || port=3201
 [[ "$slot" != green ]] || port=$((port+1))
 name="crm-$environment-$slot"
+# Is the live version healthy, and is it the one visitors get? X-Release-SHA
+# comes from the API process itself. Only then is nobody using the other slot,
+# even if an interrupted release left the active file wrong.
+live_is_serving() {
+  local live_port=$((port+1)) try
+  [[ "$slot" != green ]] || live_port=$((port-1))
+  for try in 1 2 3; do
+    [[ -n "$old_sha" ]] || break
+    if node "$release/deploy/production/health.mjs" "http://127.0.0.1:$live_port" "$old_sha" \
+      && curl --fail --silent --show-error --max-time 10 -D "$base/probe.headers" "$(cat "$base/origin")/health" >/dev/null \
+      && tr -d '\r' < "$base/probe.headers" | grep -iq "^x-release-sha: $old_sha$"; then return 0; fi
+    sleep 5
+  done
+  echo "The live version (${old_slot:-none}) is not healthy or not the one visitors get. The standby $name is kept and nothing changed; check the server before releasing." >&2
+  return 1
+}
 if [[ "$mode" == deploy ]]; then
+  standby=false
   if pm2 describe "$name" >/dev/null 2>&1; then
-    echo 'Inactive slot is retained. Follow the retirement procedure before another deploy.'; exit 1
+    standby=true
+    live_is_serving || exit 1
   fi
   [[ -f "$release/client/dist/index.html" && -f "$release/RELEASE_SHA" ]] || exit 1
   [[ "$(cat "$release/RELEASE_SHA")" == "$sha" ]] || exit 1
@@ -39,6 +57,16 @@ if [[ "$mode" == deploy ]]; then
   DEPLOY_ENV="$environment" node --env-file="/etc/hd-crm/$environment/server.env" deploy/production/check-target.mjs
   mkdir -p "$base/assets"
   cp -an client/dist/assets/. "$base/assets/"
+  # The standby of the release before (owner's decision, 21 December 2026: the
+  # approved release removes it). It stays until this moment so it can still
+  # take over; its files and logs stay on the server. Never the worker.
+  if [[ "$standby" == true ]]; then
+    live_is_serving || exit 1
+    pm2 stop "$name" >/dev/null
+    pm2 delete "$name" >/dev/null
+    pm2 save >/dev/null
+    echo "Removed the earlier standby $name; its release folder is kept."
+  fi
   DEPLOY_ENV="$environment" DEPLOY_SLOT="$slot" pm2 start deploy/production/ecosystem.config.cjs
 fi
 switched=false

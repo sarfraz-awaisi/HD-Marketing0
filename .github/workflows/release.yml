@@ -80,7 +80,7 @@ jobs:
         if: steps.turn.outputs.release == 'true'
         run: echo "Every step below runs only here"
       # Names the exact cause (empty secret, wrong host line, unexpected key,
-      # refused deploy key, standby slot still in use, another release) before
+      # refused deploy key, live version not healthy, another release) before
       # the long steps and before anything is uploaded. Prints no secrets.
       - name: Check deployment SSH settings
         if: steps.turn.outputs.release == 'true'

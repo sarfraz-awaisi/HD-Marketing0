@@ -300,7 +300,11 @@ The candidate starts separately, passes bounded `/ready` checks, then Nginx swit
 
 The old worker remains on its current release during API cutover. Review old-worker/new-API/new-schema compatibility; update the worker separately with `worker.sh` after acceptance. It stops the old worker before starting the new one and waits for its current batch, subject to PM2's 310-second kill deadline. This creates a short background-job pause. If a batch exceeds that deadline, inspect job effects/heartbeats before proceeding; generic external side effects cannot be guaranteed exactly once. Never rely on API rollback to roll back a worker that was upgraded separately.
 
-Retain the previous API at least until your monitored rollback window ends (recommended 24 hours), and longer if long requests or work need it. Before the next release, **manually** retire only the previous slot as the matching user:
+The previous API stays running as the standby after a release, ready for an immediate rollback, until the next release. **The next approved release removes it by itself** (owner's decision, 21 December 2026; before that it was a manual step). `release.sh` does so after the upload and install, right before it starts the new version, and only when the live version answers `/ready` with its own commit **and** the public site's `X-Release-SHA` shows that commit. It asks both questions before the install and again at the moment of removal. If either answer is wrong, the standby is kept, the release stops and traffic is unchanged. The background worker is never touched.
+
+From the removal until the new version is live (normally seconds) there is no immediate rollback. If the new version never becomes ready, the live version simply keeps serving. If you need the previous version for longer, do not start another release.
+
+To retire the standby by hand, for example after the release refused because the live version was unhealthy and you have checked the server:
 
 ```sh
 cd /srv/hd-crm/production
@@ -315,7 +319,7 @@ flock -n release.lock bash -c '
 '
 ```
 
-Review the displayed process first; only execute this block after the rollback window and drain checks. Stopping initiates graceful API drain; deleting removes the stopped PM2 registration, **not customer data or release files**. Immediate rollback is unavailable after retirement until that previous process is restarted. The next release refuses to overwrite an occupied slot. This conservative manual retirement is intentional; an occupied slot makes the next release fail safely. Keep assets for at least the longest supported open-tab period (e.g. 30 days); there is no automatic release/asset deletion.
+Review the displayed process first; only execute this block when nothing uses it. Stopping initiates graceful API drain; deleting removes the stopped PM2 registration, **not customer data or release files**. Immediate rollback is unavailable after retirement until that previous process is restarted. Keep assets for at least the longest supported open-tab period (e.g. 30 days); there is no automatic release/asset deletion.
 
 ## 11. Active user work and limits
 
