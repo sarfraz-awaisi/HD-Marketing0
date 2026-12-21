@@ -11,6 +11,19 @@ Backups are kept for **30 days** in `~/HD-CRM-Backups` and run once a day after 
 
 Since 20 October 2026 the Mac checks at login, every hour and at 21:30, and each part runs only when it is due: once a day after 21:30, or whenever its last success is more than 24 hours old (for example after the Mac was off all evening). After waking from sleep it waits up to 10 minutes for the internet connection, and it retries a failed part three times before trying again the next hour. Earlier runs failed when the Mac woke at backup time before Wi-Fi had reconnected. The Mac must be switched on and online for a backup to run; once the CRM is deployed on its VPS, the server's nightly cron backup takes over (see [DEPLOYMENT.md](DEPLOYMENT.md)).
 
+## Using less of the Supabase allowance
+
+Supabase counts every byte a backup reads: files served by its CDN count as **cached egress**, database dumps as **egress**. Two settings in `~/.hd-crm/backup.env` keep both small. Without them every backup is a full one.
+
+| Setting                    | What it does                                                                                                                                                                                                                                                                                              |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `STORAGE_MODE=incremental` | Downloads only new or changed files, and checks every file again on the 1st of the month. It needs one check first: run once with `STORAGE_MODE=archive+incremental`, then `node --env-file=$HOME/.hd-crm/backup.env ~/.hd-crm/bin/backup-files.mjs --verify-baseline ~/.hd-crm/backup-key.txt`.          |
+| `DATABASE_HISTORY=weekly`  | The daily dump (`hd-crm-daily-<time>.dump.age`) leaves out the rows of the audit history and of the log of shown phone numbers, which are most of a dump. A full dump (`hd-crm-<time>.dump.age`) with both still runs once a week, and whenever a backup is started by hand with `HD_CRM_BACKUP_FORCE=1`. |
+
+With `DATABASE_HISTORY=weekly`, losing the live database could lose up to a week of those two histories. Leads, calls, deals, payroll and everything else are still saved every day.
+
+Take a full database backup before a release or a database update: `HD_CRM_BACKUP_FORCE=1 bash ~/.hd-crm/bin/run-backup.sh`.
+
 ## One-time setup
 
 1. Install the tools (done once):
@@ -66,6 +79,18 @@ Practise a restore into a **separate test Supabase project**, never the live one
 age --decrypt --identity /path/to/backup-key.txt --output restore.dump hd-crm-<time>.dump.age
 age --decrypt --identity /path/to/backup-key.txt --output files.tar hd-crm-files-<time>.tar.age
 tar -xf files.tar   # folders named after each storage bucket
+```
+
+A daily dump (`hd-crm-daily-<time>`) has the two history tables empty. Restore it first, then add their rows from the newest full dump:
+
+```sh
+pg_restore --data-only --disable-triggers --table=audit_log --table=phone_reveals --dbname=TEST_CONNECTION full.dump
+```
+
+Files saved with `STORAGE_MODE=incremental` are restored by run, into an empty folder:
+
+```sh
+node --env-file=$HOME/.hd-crm/backup.env ~/.hd-crm/bin/backup-files.mjs --restore hd-crm-files-index-<time>.json.age /path/to/backup-key.txt ./files
 ```
 
 ## Turn off

@@ -2,6 +2,7 @@
 // Usage: node scripts/install-mac-backup.mjs   (optional: BACKUP_TIME=21:30)
 // The scheduled job runs from ~/.hd-crm because macOS blocks background jobs
 // from reading the Desktop and Documents folders.
+import { runnerScript } from "./mac-backup-runner.mjs";
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
@@ -55,6 +56,15 @@ const projectEnv = Object.fromEntries(
 );
 for (const key of ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"])
   if (!projectEnv[key]) fail(`${key} is missing from the project .env.`);
+// A development checkout's .env points at local Supabase; installing from it
+// would silently switch the live file backups to the wrong project.
+if (
+  projectEnv.LOCAL_DEV_ONLY === "true" ||
+  /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(projectEnv.SUPABASE_URL)
+)
+  fail(
+    "The project .env is for local development. Backups must keep production settings.",
+  );
 
 mkdirSync(bin, { recursive: true, mode: 0o700 });
 chmodSync(config, 0o700);
@@ -102,6 +112,10 @@ writeFileSync(
     `SUPABASE_SERVICE_ROLE_KEY=${projectEnv.SUPABASE_SERVICE_ROLE_KEY}`,
     `BACKUP_AGE_RECIPIENT=${recipient}`,
     `BACKUP_DIR=${backupDir}`,
+    // Chosen by hand (docs/BACKUPS.md); running the installer again keeps them.
+    ...["STORAGE_MODE", "DATABASE_HISTORY"]
+      .filter((name) => previous[name])
+      .map((name) => `${name}=${previous[name]}`),
     "",
   ].join("\n"),
   { mode: 0o600 },
@@ -110,62 +124,7 @@ chmodSync(settings, 0o600);
 
 const runner = join(bin, "run-backup.sh");
 const at = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-writeFileSync(
-  runner,
-  `#!/bin/bash
-# HD Marketing CRM backup: database, then uploaded files. launchd starts this
-# at login, every hour and at ${at}. Each part runs only when it is due: once
-# a day after ${at}, or whenever its last success is over 24 hours old (the
-# Mac was off or offline). Waking from sleep can start this before Wi-Fi is
-# back, so it waits for Supabase and retries before giving up until next hour.
-set -uo pipefail
-umask 077
-# Homebrew's libpq is not linked into the usual PATH, so name the tools here.
-export PATH="${[...new Set([dirname(node), ...toolDirs])].join(":")}"
-dir="$HOME/.hd-crm"
-# One run at a time; a lock older than three hours was left by a crash.
-lock="$dir/run.lock"
-if ! mkdir "$lock" 2>/dev/null; then
-  [ -n "$(find "$lock" -maxdepth 0 -mmin +180 2>/dev/null)" ] || exit 0
-  rm -rf "$lock" && mkdir "$lock" || exit 0
-fi
-trap 'rm -rf "$lock"' EXIT
-now=$(date +%s)
-cutoff=$(date -j -f "%Y-%m-%d %H:%M:%S" "$(date +%Y-%m-%d) ${at}:00" +%s)
-due() {
-  local last=0
-  [ -f "$dir/last-$1-success" ] && last=$(cat "$dir/last-$1-success")
-  { [ "$now" -ge "$cutoff" ] && [ "$last" -lt "$cutoff" ]; } || [ $((now - last)) -gt 86400 ]
-}
-due database || due files || exit 0
-echo "== $(date '+%Y-%m-%d %H:%M:%S') HD Marketing CRM backup"
-url=$(grep -E '^SUPABASE_URL=' "$dir/backup.env" | head -1 | cut -d= -f2-)
-for wait in $(seq 1 20); do
-  curl -s -o /dev/null --max-time 10 "$url/auth/v1/health" && break
-  if [ "$wait" -eq 20 ]; then
-    echo "No connection to Supabase after 10 minutes; trying again next hour."
-    exit 1
-  fi
-  sleep 30
-done
-step() {
-  due "$1" || return 0
-  for attempt in 1 2 3; do
-    if "${node}" --env-file="$dir/backup.env" "$dir/bin/$2"; then
-      date +%s > "$dir/last-$1-success"
-      return 0
-    fi
-    [ "$attempt" -lt 3 ] && sleep 60
-  done
-  return 1
-}
-status=0
-step database backup.mjs || status=1
-step files backup-files.mjs || status=1
-exit $status
-`,
-  { mode: 0o700 },
-);
+writeFileSync(runner, runnerScript({ node, toolDirs, at }), { mode: 0o700 });
 chmodSync(runner, 0o700);
 
 const xml = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;");
