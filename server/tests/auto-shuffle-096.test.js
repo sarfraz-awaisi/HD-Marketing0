@@ -169,15 +169,17 @@ describe("Shadow Mode preview (096)", () => {
     expect(moves[interested].rule).toBe("interested");
     expect(moves[missed].rule).toBe("missed_followup");
     expect(moves[busy].rule).toBe("low_priority");
+    // Update 109: to another agent, until 3 have heard it.
+    expect(moves[notInterested].rule).toBe("not_interested");
     expect(excluded[protectedLead]).toMatchObject({ rule: "missed_followup", reason: "protected" });
     expect(excluded[blocked]).toMatchObject({ rule: "never_worked", reason: "do_not_contact" });
     expect(excluded[cooling]).toMatchObject({ rule: "never_worked", reason: "cooldown" });
-    for (const id of [upcoming, wrong, notInterested, fresh]) {
+    for (const id of [upcoming, wrong, fresh]) {
       expect(moves[id]).toBeUndefined();
       expect(excluded[id]).toBeUndefined();
     }
-    expect(p.totals.review).toEqual({ "Wrong number": 1, "Not interested": 1 });
-    expect(p.distribution.find((d) => d.agent_id === sara).projected).toBe(4);
+    expect(p.totals.review).toEqual({ "Wrong number": 1 });
+    expect(p.distribution.find((d) => d.agent_id === sara).projected).toBe(5);
     // Shadow Mode: nothing moved, nothing recorded.
     expect(await owners()).toEqual(before);
     expect((await t.one("select count(*)::int n from assignments")).n).toBe(assignments);

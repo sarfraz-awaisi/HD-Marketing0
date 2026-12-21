@@ -162,7 +162,7 @@ describe("Run now (101)", () => {
     );
     expect(told).toEqual({
       item_count: 3,
-      body: "Auto Shuffle moved them out of your list (no customer contact within the shuffle rules).",
+      body: "Auto Shuffle moved them out of your list by the shuffle rules.",
     });
     expect(
       await t.one("select count(*)::int n from notifications where type='lead_assigned' and user_id=any($1)", [[sara, omar]]),
@@ -316,9 +316,9 @@ describe("Review list decisions (101)", () => {
     const x = await lead("Review one"),
       y = await lead("Review two"),
       z = await lead("Review three");
-    await call(x, "Not interested");
+    await call(x, "Wrong number");
     await call(y, "Wrong number");
-    await call(z, "Not interested");
+    await call(z, "Wrong number");
     for (const id of [x, y, z]) await age(id, 3);
     const review = new Set((await preview()).for_review.map((r) => r.lead_id));
     expect([x, y, z].every((id) => review.has(id))).toBe(true);

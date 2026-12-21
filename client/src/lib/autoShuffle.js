@@ -5,6 +5,7 @@ export const ruleLabels = {
   interested: "Interested, no contact",
   missed_followup: "Missed follow-up",
   low_priority: "Busy / Number off / No answer",
+  not_interested: "Not interested, heard by fewer than 3 agents",
   protected_inactive: "Protected, no customer contact",
 };
 export const reasonLabels = {
