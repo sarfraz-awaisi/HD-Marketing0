@@ -31,15 +31,15 @@ afterEach(() => {
 });
 
 describe("property pictures made smaller before uploading", () => {
-  it("sends at most 1600 pixels a side, and a small copy for the cards", async () => {
+  it("sends at most 2400 pixels a side, and a small copy for the cards", async () => {
     const original = picture(4000000);
     const { file, small } = await shrinkPhoto(original);
     expect(drawn).toEqual([
-      [1600, 1200, "image/jpeg", 0.8],
+      [2400, 1800, "image/jpeg", 0.8],
       [640, 480, "image/jpeg", 0.75],
     ]);
     expect(file).toMatchObject({ name: "front.jpg", type: "image/jpeg" });
-    expect(file.size).toBe(192000);
+    expect(file.size).toBe(432000);
     expect(small.size).toBe(30720);
     expect(createImageBitmap).toHaveBeenCalledWith(original, {
       imageOrientation: "from-image",
@@ -47,15 +47,24 @@ describe("property pictures made smaller before uploading", () => {
     expect(bitmap.close).toHaveBeenCalled();
   });
   it("never enlarges, and keeps a picture it would hardly make smaller", async () => {
-    bitmap = { width: 600, height: 400 };
-    const original = picture(26000);
+    bitmap = { width: 2000, height: 1600 };
+    const original = picture(350000);
     const { file, small } = await shrinkPhoto(original);
     expect(drawn.map(([w, h]) => [w, h])).toEqual([
-      [600, 400],
-      [600, 400],
+      [2000, 1600],
+      [640, 512],
     ]);
     expect(file).toBe(original);
-    expect(small.size).toBe(24000);
+    expect(small.size).toBe(32768);
+  });
+  it("never changes a small file, however many pixels it has", async () => {
+    // Like a payment plan: 2980 pixels wide and only 133 KB.
+    bitmap = { width: 2980, height: 632 };
+    const original = picture(133000);
+    const { file, small } = await shrinkPhoto(original);
+    expect(file).toBe(original);
+    expect(drawn.map(([w, h]) => [w, h])).toEqual([[640, 136]]);
+    expect(small).toBeTruthy();
   });
   it("sends a picture this browser cannot read as it is", async () => {
     createImageBitmap.mockRejectedValue(new Error("unreadable"));
@@ -70,7 +79,7 @@ describe("property pictures made smaller before uploading", () => {
   });
   it("adds both copies to the upload", async () => {
     const form = await photoForm(picture(4000000));
-    expect(form.get("file").size).toBe(192000);
+    expect(form.get("file").size).toBe(432000);
     expect(form.get("small").size).toBe(30720);
   });
 });

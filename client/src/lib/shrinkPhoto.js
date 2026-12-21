@@ -1,9 +1,12 @@
-// Property pictures are made smaller in the browser before they are sent: at
-// most 1600 pixels a side (plenty for a full screen), plus a small copy for
-// the cards in the property list, so a list never loads full pictures. JPEG,
-// because agents also share these pictures outside the CRM.
-const FULL = { longest: 1600, quality: 0.8 };
+// Property pictures are made smaller in the browser before they are sent, plus
+// a small copy for the cards in the property list, so a list never loads full
+// pictures. JPEG, because agents also share these pictures outside the CRM.
+// Many are plot maps and payment plans: at 1600 pixels a side their smallest
+// numbers were hard to read, at 2400 they are as clear as the original.
+const FULL = { longest: 2400, quality: 0.8 };
 const SMALL = { longest: 640, quality: 0.75 };
+// A file up to this size costs little and is never changed.
+const FINE = 300 * 1000;
 
 function draw(image, { longest, quality }) {
   const scale = Math.min(1, longest / Math.max(image.width, image.height));
@@ -21,15 +24,15 @@ function draw(image, { longest, quality }) {
   );
 }
 
-// { file, small }. A picture this would hardly make smaller is sent as it is,
-// to keep its quality. One this browser cannot read is too, without a small
-// copy; the server then checks it like any other upload.
+// { file, small }. A picture that is small already, or would hardly get
+// smaller, is sent as it is, to keep its quality. So is one this browser
+// cannot read, without a small copy; the server checks it like any upload.
 export async function shrinkPhoto(file) {
   let image;
   try {
     // Phones store some pictures sideways with a note to turn them.
     image = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const full = await draw(image, FULL);
+    const full = file.size > FINE ? await draw(image, FULL) : null;
     const small = await draw(image, SMALL);
     const jpeg = (blob) =>
       new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", {
