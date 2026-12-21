@@ -13,6 +13,10 @@ FAKES = {
     "df": 'echo "Filesystem 1024-blocks Used Available"; echo "disk 100 1 $([[ "$FAIL" == disk ]] && echo 1000 || echo 41943040)"',
     "pm2": 'echo "pm2 $*" >> "$LOG"; case "$1" in jlist) [[ "$FAIL" != silent ]] || exit 1; echo "[{\\"cwd\\":\\"$USES\\"}]" ;;'
            ' describe) [[ "$2" == "$OCCUPIED" ]] ;; *) exit 1 ;; esac',
+    # The live version is green: port 3102, and what the public site answers.
+    "curl": 'case "$*" in *http://127.0.0.1:3102/ready) [[ "$FAIL" != livedown ]] || exit 22; echo "{\\"status\\":\\"ready\\",\\"release\\":\\"$SERVES\\"}" ;;'
+            ' *https://fixture.invalid/health) printf "HTTP/1.1 200 OK\\r\\nX-Release-SHA: $PUBLIC\\r\\n" ;; *) exit 7 ;; esac',
+    "sleep": "true",
 }
 
 
@@ -25,6 +29,7 @@ class ServerReadyTests(unittest.TestCase):
         (self.base / "releases").mkdir(parents=True)
         (self.base / "release.lock").write_text("")
         (self.base / "active").write_text(f"green {LIVE}\n")
+        (self.base / "origin").write_text("https://fixture.invalid\n")
         self.bin = self.root / "bin"
         self.bin.mkdir()
         for name, body in FAKES.items():
@@ -36,7 +41,7 @@ class ServerReadyTests(unittest.TestCase):
         with SCRIPT.open() as script:
             result = subprocess.run(["bash", "-s", "--", mode, sha], stdin=script, capture_output=True, text=True, timeout=20, env={
                 **os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "HD_CRM_ROOT": str(self.root),
-                "LOG": str(self.root / "log"), "FAIL": "", "OCCUPIED": "", "USES": f"/srv/hd-crm/production/releases/{LIVE}", **env})
+                "LOG": str(self.root / "log"), "FAIL": "", "OCCUPIED": "", "SERVES": LIVE, "PUBLIC": LIVE, "USES": f"/srv/hd-crm/production/releases/{LIVE}", **env})
         return result.returncode, result.stdout + result.stderr
 
     def folders(self):
@@ -49,12 +54,21 @@ class ServerReadyTests(unittest.TestCase):
         self.assertEqual(self.folders(), [])
         self.assertEqual((self.root / "log").read_text(), "pm2 jlist\npm2 describe crm-production-blue\n")
 
+    def test_an_earlier_standby_is_no_obstacle_and_is_not_touched_here(self):
+        for mode in ("check", "prepare"):
+            code, output = self.run_script(mode, OCCUPIED="crm-production-blue")
+            self.assertEqual(code, 0, output)
+            self.assertIn("OK    the standby slot (blue) runs an earlier release; it is removed right before the new version starts", output)
+        self.assertEqual(set((self.root / "log").read_text().splitlines()), {"pm2 jlist", "pm2 describe crm-production-blue"})
+
     def test_names_every_reason_to_stop(self):
         for env, message in [({"FAIL": "locked"}, "Another release is running"),
                              ({"FAIL": "pm2down"}, "is not running"),
                              ({"FAIL": "silent"}, "PM2 did not answer"),
                              ({"FAIL": "disk"}, "Less than 2 GB"),
-                             ({"OCCUPIED": "crm-production-blue"}, "The standby slot (blue) still runs an earlier release. Retire it first"),
+                             ({"OCCUPIED": "crm-production-blue", "FAIL": "livedown"}, "so the standby slot (blue) is kept"),
+                             ({"OCCUPIED": "crm-production-blue", "SERVES": NEW}, "so the standby slot (blue) is kept"),
+                             ({"OCCUPIED": "crm-production-blue", "PUBLIC": NEW}, "so the standby slot (blue) is kept"),
                              ({"sha": LIVE}, "already live")]:
             for mode in ("check", "prepare"):
                 code, output = self.run_script(mode, **env)
