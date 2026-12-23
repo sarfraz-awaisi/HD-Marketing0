@@ -8,7 +8,17 @@ import { invalidateWorkspace } from "../../lib/invalidateWorkspace";
 import { useUrlFilters } from "../../lib/useUrlFilters";
 import { callOutcomes, followUpNotice } from "../../lib/calls";
 import { firstCallState } from "../../lib/firstCall";
-import { ErrorBox, Loader, Pagination, Table, useToast } from "../common/UI";
+import {
+  Button,
+  ErrorBox,
+  Loader,
+  Modal,
+  Pagination,
+  Table,
+  useToast,
+} from "../common/UI";
+import LeadForm from "./LeadForm";
+import { formatLeadNo } from "../../lib/formatLeadNo";
 import LeadPhone from "./LeadPhone";
 import CallDialog from "../calls/CallDialog";
 import { ActiveFilters, LeadSearch } from "./LeadSearch";
@@ -47,7 +57,8 @@ export default function AgentLeadList({ importId }) {
     "to",
     "page",
   ]);
-  const [dialLead, setDialLead] = useState(null);
+  const [dialLead, setDialLead] = useState(null),
+    [adding, setAdding] = useState(false);
   const page = Math.max(1, Number(f.page) || 1);
   const set = (values) => change({ ...values, page: null });
   const params = new URLSearchParams({
@@ -135,6 +146,10 @@ export default function AgentLeadList({ importId }) {
           <Link className="button secondary" to="/leads/pipeline">
             Lead pipeline
           </Link>
+          {/* Update 111: the agent adds a lead; it is theirs at once. */}
+          {!importId && (
+            <Button onClick={() => setAdding(true)}>+ Add lead</Button>
+          )}
         </div>
       </div>
       <ErrorBox error={file.error} />
@@ -269,6 +284,25 @@ export default function AgentLeadList({ importId }) {
             toast(followUpNotice(result, date) || "Call saved");
           }}
         />
+      )}
+      {adding && (
+        <Modal title="Add a lead" onClose={() => setAdding(false)}>
+          <p className="field-hint">
+            The lead is yours at once, with the usual first-call deadline.
+          </p>
+          <LeadForm
+            forAgent
+            onSave={async (data) => {
+              const lead = await api("/my-leads", {
+                method: "POST",
+                body: data,
+              });
+              invalidateWorkspace(qc);
+              toast(`${formatLeadNo(lead?.lead_no)} added to your leads`);
+              setAdding(false);
+            }}
+          />
+        </Modal>
       )}
     </>
   );
