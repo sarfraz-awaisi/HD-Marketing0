@@ -171,6 +171,17 @@ export const leadCreate = lead
   .refine((v) => v.budget_max == null || v.budget_max >= v.budget_min, {
     message: "Maximum budget must exceed minimum",
   });
+// Update 111: an agent adds a lead to their own list. No agent to choose,
+// no advertisement, and CSV and Meta stay for imports.
+export const agentLeadCreate = lead
+  .extend({
+    phone: z.string().min(10).max(30),
+    source: z.enum(["manual", "WhatsApp", "other"]).default("manual"),
+  })
+  .strict()
+  .refine((v) => v.budget_max == null || v.budget_max >= v.budget_min, {
+    message: "Maximum budget must exceed minimum",
+  });
 export const schemas = {
   leads: lead
     .partial()

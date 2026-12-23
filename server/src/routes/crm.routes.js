@@ -24,6 +24,7 @@ import {
   followUpChangeReason,
   schemas,
   leadCreate,
+  agentLeadCreate,
   listQuery,
   leadUpdate,
   agentLeadUpdate,
@@ -300,6 +301,23 @@ export function crmRouter(db, options = {}) {
         p_request: req.id,
       }),
     );
+  });
+  // Update 111: an agent adds a lead; it is theirs from the start.
+  router.post("/my-leads", async (req, res) => {
+    if (req.user.role !== "agent")
+      return res.status(403).json({ error: "Agent access required" });
+    const { phone, ...data } = agentLeadCreate.parse(req.body);
+    const lead = await leadManagementRpc(db, "agent_create_lead", {
+      p_data: data,
+      p_phone: normalizePhone(phone),
+      p_actor: req.user.id,
+      p_request: req.id,
+    }).catch((error) => {
+      if (error.status === 503 && /^Lead management needs/.test(error.message))
+        error.message = "Adding leads needs CRM database update 111.";
+      throw error;
+    });
+    res.status(201).json(lead);
   });
   router.post(
     "/leads/import",

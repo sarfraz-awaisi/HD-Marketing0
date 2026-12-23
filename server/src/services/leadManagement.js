@@ -9,7 +9,7 @@ export async function leadManagementRpc(db, name, args) {
     error.code,
   );
   const safe =
-    /^(This number (already belongs to HD-\d+|is in Deleted leads \(HD-\d+\)\. Restore it instead\.)|Choose |Lead not found|Restore period|Has a won deal|Use a valid|Delete reason|File not found in Deleted leads|HD-\d+: this customer asked not to be contacted)/.test(
+    /^(This number (already belongs to HD-\d+|is in Deleted leads \(HD-\d+\)\. (Restore it instead|Ask an administrator to restore it)\.|is already (your lead|in the CRM as) HD-\d+\.( Ask an administrator\.)?)|Agent access required|Choose |Lead not found|Restore period|Has a won deal|Use a valid|Delete reason|File not found in Deleted leads|HD-\d+: this customer asked not to be contacted)/.test(
       error.message || "",
     );
   throw Object.assign(

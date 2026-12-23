@@ -328,6 +328,87 @@ describe("Assigned leads", () => {
   });
 });
 
+describe("Add lead (update 111)", () => {
+  it("adds a lead to the agent's own list, with no agent to choose and no import sources", async () => {
+    const user = userEvent.setup();
+    const list = mocks.api.getMockImplementation();
+    let refuse = true;
+    mocks.api.mockImplementation(async (path, options) => {
+      if (path === "/my-leads" && options?.method === "POST") {
+        if (refuse)
+          throw new Error(
+            "This number is already in the CRM as HD-000512. Ask an administrator.",
+          );
+        return { ...row(30), lead_no: 777, source: "WhatsApp" };
+      }
+      return list(path, options);
+    });
+    open("/leads");
+    await user.click(await screen.findByRole("button", { name: "+ Add lead" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a lead" });
+    expect(within(dialog).queryByLabelText("Assigned agent")).toBe(null);
+    expect(
+      [...within(dialog).getByLabelText("Source").options]
+        .map((o) => o.value)
+        .filter(Boolean),
+    ).toEqual(["manual", "WhatsApp", "other"]);
+    await user.type(
+      within(dialog).getByLabelText("Customer name"),
+      "Walk-in customer",
+    );
+    await user.type(
+      within(dialog).getByLabelText("Private phone (e.g. 03001234567)"),
+      "03001112233",
+    );
+    await user.selectOptions(
+      within(dialog).getByLabelText("Source"),
+      "WhatsApp",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save record" }),
+    );
+    // The server's refusal shows in the form, which stays open.
+    expect(
+      await within(dialog).findByText(
+        "This number is already in the CRM as HD-000512. Ask an administrator.",
+      ),
+    ).toBeInTheDocument();
+    refuse = false;
+    const before = listCalls().length;
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save record" }),
+    );
+    expect(
+      await screen.findByText("HD-000777 added to your leads"),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Add a lead" })).toBe(null),
+    );
+    const posts = mocks.api.mock.calls.filter(
+      ([path, options]) => path === "/my-leads" && options?.method === "POST",
+    );
+    expect(posts).toHaveLength(2);
+    expect(posts[1][1].body).toMatchObject({
+      name: "Walk-in customer",
+      phone: "03001112233",
+      source: "WhatsApp",
+      budget_max: null,
+      property_id: null,
+    });
+    expect(posts[1][1].body).not.toHaveProperty("assigned_agent");
+    // The list is read again; the administrators' list of users never is.
+    await waitFor(() => expect(listCalls().length).toBeGreaterThan(before));
+    expect(mocks.api.mock.calls.some(([path]) => path === "/users")).toBe(
+      false,
+    );
+  });
+  it("is on All my leads, not inside one file's leads", async () => {
+    open(`/leads?import_id=${file}`);
+    await screen.findByRole("table");
+    expect(screen.queryByRole("button", { name: "+ Add lead" })).toBe(null);
+  });
+});
+
 describe("Lead pipeline", () => {
   it("shows the leads received on one day, then on several, in the address and as a removable filter (update 108)", async () => {
     const user = userEvent.setup();

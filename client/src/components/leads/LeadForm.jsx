@@ -1,8 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { RecordForm } from "../common/UI";
-export default function LeadForm({ initial, onSave }) {
-  const users = useQuery({ queryKey: ["users"], queryFn: () => api("/users") });
+// Update 111: forAgent is an agent adding a lead to their own list: no
+// agent to choose, and CSV and Meta stay for imports.
+export default function LeadForm({ initial, onSave, forAgent = false }) {
+  const users = useQuery({
+    queryKey: ["users"],
+    queryFn: () => api("/users"),
+    enabled: !forAgent,
+  });
   const props = useQuery({
     queryKey: ["property-options"],
     queryFn: () => api("/properties?limit=100"),
@@ -23,7 +29,9 @@ export default function LeadForm({ initial, onSave }) {
         {
           key: "source",
           label: "Source",
-          options: ["manual", "CSV", "Meta", "WhatsApp", "other"],
+          options: forAgent
+            ? ["manual", "WhatsApp", "other"]
+            : ["manual", "CSV", "Meta", "WhatsApp", "other"],
           required: true,
           default: "manual",
         },
@@ -48,25 +56,29 @@ export default function LeadForm({ initial, onSave }) {
             label: p.title,
           })),
         },
-        ...[
-          {
-            key: "assigned_agent",
-            label: "Assigned agent",
-            options: (users.data || [])
-              .filter((u) => u.role === "agent" && u.active)
-              .map((u) => ({ value: u.id, label: u.name })),
-          },
-        ],
+        ...(forAgent
+          ? []
+          : [
+              {
+                key: "assigned_agent",
+                label: "Assigned agent",
+                options: (users.data || [])
+                  .filter((u) => u.role === "agent" && u.active)
+                  .map((u) => ({ value: u.id, label: u.name })),
+              },
+            ]),
       ]}
       onSave={(data) => {
         if (data.budget_max && data.budget_max < data.budget_min)
           throw new Error("Maximum budget must exceed minimum");
-        return onSave({
+        const lead = {
           ...data,
           budget_max: data.budget_max || null,
           property_id: data.property_id || null,
-          assigned_agent: data.assigned_agent || null,
-        });
+        };
+        if (forAgent) delete lead.assigned_agent;
+        else lead.assigned_agent = data.assigned_agent || null;
+        return onSave(lead);
       }}
     />
   );
