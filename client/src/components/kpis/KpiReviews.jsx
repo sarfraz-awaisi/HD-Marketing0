@@ -385,10 +385,12 @@ export default function KpiReviews() {
             >
               {label}
               {waiting.data?.[value] > 0 && (
-                <span className="kpi-waiting-count">
+                <>
                   {" "}
-                  · {waiting.data[value]} waiting
-                </span>
+                  <span className="kpi-waiting-count">
+                    · {waiting.data[value]} waiting
+                  </span>
+                </>
               )}
             </button>
           ))}
