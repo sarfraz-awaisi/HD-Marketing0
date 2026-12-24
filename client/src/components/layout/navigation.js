@@ -202,6 +202,29 @@ export const navigationFor = (role, team = null) =>
       : team?.lead
         ? withMyTeam(agentNavigation)
         : agentNavigation;
+// The bottom tab bar on phones: each role's four most used pages; a fifth
+// "More" button opens the full menu.
+export const mobileTabsFor = (role) =>
+  role === "admin"
+    ? [
+        ["/", "Overview", LayoutDashboard],
+        ["/leads", "Leads", Users],
+        ["/followups", "Follow-ups", Clock],
+        ["/reports", "Reports", BarChart3],
+      ]
+    : role === "staff"
+      ? [
+          ["/", "Home", LayoutDashboard],
+          ["/my-tasks", "Tasks", ListChecks],
+          ["/attendance", "Attendance", CalendarCheck],
+          ["/notifications", "Alerts", Bell],
+        ]
+      : [
+          ["/", "Home", LayoutDashboard],
+          ["/leads", "Leads", Users],
+          ["/followups", "Follow-ups", Clock],
+          ["/visits", "Visits", CalendarDays],
+        ];
 // Every page a menu offers, child links with their parent's name.
 export function menuPages(navigation) {
   return navigation.flatMap((group) =>

@@ -309,7 +309,11 @@ export function Table({
         aria-label="Scrollable records"
         tabIndex={0}
       >
-        <table className={`fx-table${showSerial ? " lead-record-table" : ""}`}>
+        {/* fx-cards: on phones each row shows as a card of labelled
+            values (styles/mobile.css). */}
+        <table
+          className={`fx-table fx-cards${showSerial ? " lead-record-table" : ""}`}
+        >
           <thead>
             <tr>
               {columns.map((c) => (

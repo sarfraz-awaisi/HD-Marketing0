@@ -1,0 +1,766 @@
+/* Phones and small tablets: an app-style CRM.
+   - a bottom tab bar with the role's main pages and More (the full menu);
+   - lists as cards instead of tables that scroll sideways;
+   - dialogs, notifications and the profile rise from the bottom as sheets;
+   - filters fold behind one button; pressed controls respond to the touch.
+   Every rule is inside a width query or styles an element that exists only
+   on phones, so wider screens look as before. Loaded last (main.jsx). */
+
+:root {
+  --tabbar-h: 62px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes m-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes m-sheet-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes m-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes m-tab-pop {
+  0% {
+    transform: scaleX(0.4);
+    opacity: 0;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes m-fold-open {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ------------------------------------------------------------ phones */
+@media (max-width: 800px) {
+  body {
+    -webkit-tap-highlight-color: transparent;
+  }
+  a,
+  button,
+  .button,
+  select,
+  label,
+  summary,
+  input[type="checkbox"],
+  input[type="radio"] {
+    touch-action: manipulation;
+  }
+
+  /* Top bar: frosted, clear of the notch; the page title is the heading. */
+  .topbar {
+    height: calc(58px + var(--safe-top));
+    padding-top: var(--safe-top);
+    padding-left: calc(8px + var(--safe-left));
+    padding-right: calc(10px + var(--safe-right));
+    background: rgb(255 255 255 / 88%);
+    -webkit-backdrop-filter: saturate(180%) blur(14px);
+    backdrop-filter: saturate(180%) blur(14px);
+  }
+  .has-tabbar .topbar {
+    padding-left: calc(16px + var(--safe-left));
+  }
+  /* The More tab opens the menu on phones. */
+  .has-tabbar .topbar .menu {
+    display: none;
+  }
+  .breadcrumbs li[aria-current="page"] {
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .top-actions .icon-button,
+  .top-actions .telesales-link,
+  .profile-trigger {
+    min-width: 42px;
+    min-height: 42px;
+  }
+
+  main {
+    padding-left: calc(16px + var(--safe-left));
+    padding-right: calc(16px + var(--safe-right));
+  }
+  .has-tabbar .workspace {
+    padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom));
+  }
+
+  /* Page headings: left-aligned text, buttons across the width. */
+  .page-heading {
+    align-items: stretch;
+    gap: 14px;
+  }
+  .page-heading h1 {
+    font-size: 24px;
+    letter-spacing: -0.02em;
+  }
+  .page-heading > .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .page-heading > .actions > .button,
+  .page-heading > .actions > a.button {
+    flex: 1 1 40%;
+    width: auto;
+    min-height: 44px;
+  }
+
+  /* The menu drawer slides like a native one and clears the home bar. */
+  .sidebar {
+    padding-top: calc(16px + var(--safe-top));
+    padding-bottom: calc(12px + var(--safe-bottom));
+    transition:
+      transform 300ms var(--sheet-ease),
+      visibility 300ms;
+    overscroll-behavior: contain;
+  }
+  .sidebar-close {
+    top: calc(14px + var(--safe-top));
+  }
+
+  /* -------------------------------------------------- bottom tab bar */
+  .tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 18;
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    height: calc(var(--tabbar-h) + var(--safe-bottom));
+    padding: 6px calc(6px + var(--safe-right)) calc(6px + var(--safe-bottom))
+      calc(6px + var(--safe-left));
+    border-top: 1px solid var(--border);
+    background: rgb(255 255 255 / 92%);
+    -webkit-backdrop-filter: saturate(180%) blur(16px);
+    backdrop-filter: saturate(180%) blur(16px);
+    box-shadow: 0 -8px 24px rgb(14 30 48 / 6%);
+  }
+  .tabbar-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    background: none;
+    color: var(--ink-3);
+    font: 600 11px/1.15 var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+    transition: color var(--dur-fast);
+  }
+  .tabbar-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 54px;
+    height: 30px;
+    border-radius: 999px;
+    transition: transform var(--dur) var(--ease-out);
+  }
+  .tabbar-icon::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--brand-gold-50);
+    box-shadow: inset 0 0 0 1px rgb(182 140 69 / 22%);
+    opacity: 0;
+    transform: scaleX(0.4);
+    transition:
+      opacity var(--dur) var(--ease-out),
+      transform var(--dur) var(--ease-out);
+  }
+  .tabbar-icon svg {
+    position: relative;
+  }
+  .tabbar-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tabbar-item.active {
+    color: var(--ink);
+  }
+  .tabbar-item.active .tabbar-icon {
+    color: var(--brand-gold-700);
+  }
+  .tabbar-item.active .tabbar-icon::before {
+    opacity: 1;
+    transform: none;
+    animation: m-tab-pop 260ms var(--ease-out);
+  }
+  .tabbar-item:active .tabbar-icon {
+    transform: scale(0.88);
+  }
+  .tabbar-item:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  /* ------------------------- notifications and profile: bottom sheets */
+  .sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 29;
+    background: rgb(14 30 48 / 42%);
+    animation: fx-fade-in var(--dur) ease;
+  }
+  .has-tabbar .notification-panel {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-width: none;
+    max-height: min(82dvh, 680px);
+    padding: 28px calc(18px + var(--safe-right)) calc(18px + var(--safe-bottom))
+      calc(18px + var(--safe-left));
+    border: 0;
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -18px 48px rgb(14 30 48 / 22%);
+    overscroll-behavior: contain;
+    transform-origin: bottom center;
+    animation: m-sheet-up 340ms var(--sheet-ease);
+  }
+  .has-tabbar .notification-panel::before {
+    content: "";
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    width: 40px;
+    height: 5px;
+    margin-left: -20px;
+    border-radius: 999px;
+    background: var(--border-strong);
+  }
+  .notification-list li {
+    gap: 10px;
+  }
+
+  /* ------------------------------------------------------------ toast */
+  body:has(.has-tabbar) .toast {
+    left: calc(12px + var(--safe-left));
+    right: calc(12px + var(--safe-right));
+    bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 12px);
+    max-width: none;
+    border-radius: 14px;
+    text-align: center;
+  }
+  body:has(.has-tabbar) .fx-toast:not(.fx-leaving) {
+    animation: m-rise 300ms var(--ease-out);
+  }
+
+  /* ------------------------------------------- filters behind a button */
+  .toolbar:has(> .mobile-filters-toggle) {
+    align-items: stretch;
+  }
+  .toolbar:has(> .mobile-filters-toggle) > .lead-search {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .mobile-filters-toggle {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 12px 0 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--ink);
+    font: 600 14px var(--font-body);
+    cursor: pointer;
+    transition:
+      border-color var(--dur-fast),
+      box-shadow var(--dur-fast),
+      transform var(--dur-fast);
+  }
+  .mobile-filters-toggle.open {
+    border-color: var(--navy);
+    box-shadow: 0 0 0 1px var(--navy);
+  }
+  .mobile-filters-count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--navy);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .mobile-filters-caret {
+    color: var(--ink-3);
+    transition: transform var(--dur) var(--ease-out);
+  }
+  .mobile-filters-toggle.open .mobile-filters-caret {
+    transform: rotate(180deg);
+  }
+  .mobile-filters-body {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface-muted);
+    animation: m-fold-open 240ms var(--ease-out);
+  }
+  .mobile-filters-body[hidden] {
+    display: none;
+  }
+  .mobile-filters-body > *,
+  .mobile-filters-body > select {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  /* ----------------------------------------------------- leaderboard */
+  .leaders-more {
+    width: 100%;
+    min-height: 44px;
+    margin-top: 12px;
+  }
+}
+
+/* Touch screens (phones and tablets): pressed controls respond. */
+@media (hover: none) and (pointer: coarse) {
+  .button,
+  .icon-button,
+  .fx-nav,
+  .nav-signout,
+  .customer-link,
+  .list-row,
+  .mobile-filters-toggle,
+  .filter-chip,
+  .filter-reset {
+    transition-property:
+      transform, background-color, border-color, color, box-shadow, opacity;
+    transition-duration: var(--dur-fast);
+  }
+  .button:active:not(:disabled),
+  .icon-button:active:not(:disabled),
+  .fx-nav:active,
+  .nav-signout:active,
+  .mobile-filters-toggle:active,
+  .filter-chip:active,
+  .filter-reset:active {
+    transform: scale(0.97);
+  }
+  a.list-row:active,
+  .customer-link:active {
+    opacity: 0.72;
+  }
+}
+
+/* Tablets: the name and role beside the avatar make room for the page
+   title (the profile panel still shows them). */
+@media (min-width: 801px) and (max-width: 1150px) {
+  .identity,
+  .profile-chevron {
+    display: none;
+  }
+}
+
+/* ---------------------- lists as cards on phones and touch tablets */
+@media (max-width: 720px), (max-width: 1024px) and (pointer: coarse) {
+  .table-scroll:has(> .fx-cards) {
+    overflow: visible;
+  }
+  table.fx-cards,
+  table.fx-cards tbody {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+  }
+  table.fx-cards thead {
+    display: none;
+  }
+  /* A list with selection keeps "Select all on this page" above the cards. */
+  table.fx-cards:has(th[data-field="__select"]) thead {
+    display: block;
+  }
+  table.fx-cards thead tr {
+    display: flex;
+  }
+  table.fx-cards thead th {
+    display: none;
+  }
+  table.fx-cards thead th[data-field="__select"] {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 4px 6px;
+    border: 0;
+    background: none;
+  }
+  table.fx-cards thead th[data-field="__select"]::after {
+    content: "Select all on this page";
+    color: var(--ink-3);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  table.fx-cards tbody tr {
+    display: block;
+    position: relative;
+    margin: 0 0 12px;
+    padding: 4px 16px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+    animation: m-rise 320ms var(--ease-out) backwards;
+  }
+  table.fx-cards tbody tr:nth-child(2) {
+    animation-delay: 30ms;
+  }
+  table.fx-cards tbody tr:nth-child(3) {
+    animation-delay: 60ms;
+  }
+  table.fx-cards tbody tr:nth-child(4) {
+    animation-delay: 90ms;
+  }
+  table.fx-cards tbody tr:nth-child(n + 5) {
+    animation-delay: 120ms;
+  }
+  table.fx-cards tbody tr:focus-within {
+    border-color: var(--brand-gold-300);
+    box-shadow:
+      var(--shadow-sm),
+      0 0 0 1px var(--brand-gold-300);
+  }
+  table.fx-cards td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    min-height: 44px;
+    padding: 9px 0;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  table.fx-cards td:last-child {
+    border-bottom: 0;
+  }
+  /* Nothing to show (a blank note): no empty labelled row. */
+  table.fx-cards td:empty {
+    display: none;
+  }
+  table.fx-cards td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    max-width: 42%;
+    color: var(--ink-3);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: left;
+    overflow-wrap: normal;
+  }
+  table.fx-cards td > * {
+    min-width: 0;
+  }
+  table.fx-cards td .button {
+    min-height: 40px;
+  }
+
+  /* A lead: the customer on top, the number with a large Call button,
+     its state, then one wide button to open it. */
+  table.lead-record-table.fx-cards tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 14px;
+  }
+  table.lead-record-table.fx-cards td {
+    grid-column: 1 / -1;
+    min-width: 0;
+    min-height: 40px;
+    padding: 7px 0;
+    white-space: normal;
+  }
+  /* The last contact and the buttons come after the short states. */
+  table.lead-record-table.fx-cards td[data-field="last_call"] {
+    order: 1;
+  }
+  table.lead-record-table.fx-cards td[data-field="details"],
+  table.lead-record-table.fx-cards td[data-field="actions"] {
+    order: 2;
+  }
+  /* The first line keeps clear of the number badge (and the checkbox). */
+  table.lead-record-table.fx-cards td[data-field="__serial"] + td {
+    padding-right: 52px;
+  }
+  table.lead-record-table.fx-cards td[data-field="__select"] + td {
+    padding-right: 92px;
+  }
+  /* Short states share a row: label above value. */
+  table.lead-record-table.fx-cards td[data-field="first_call"],
+  table.lead-record-table.fx-cards td[data-field="temperature"],
+  table.lead-record-table.fx-cards td[data-field="assigned_agent"] {
+    grid-column: auto;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 4px;
+    text-align: left;
+  }
+  table.lead-record-table.fx-cards td[data-field="first_call"]::before,
+  table.lead-record-table.fx-cards td[data-field="temperature"]::before,
+  table.lead-record-table.fx-cards td[data-field="assigned_agent"]::before {
+    max-width: none;
+    font-size: 11.5px;
+  }
+  table.lead-record-table.fx-cards td[data-field="name"] {
+    display: block;
+    padding: 12px 56px 12px 0;
+    text-align: left;
+  }
+  table.lead-record-table.fx-cards
+    tr:has(td[data-field="__select"])
+    td[data-field="name"] {
+    padding-right: 92px;
+  }
+  table.lead-record-table.fx-cards td[data-field="name"]::before,
+  table.lead-record-table.fx-cards td[data-field="__serial"]::before,
+  table.lead-record-table.fx-cards td[data-field="__select"]::before {
+    display: none;
+  }
+  table.lead-record-table.fx-cards .customer-link {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    color: inherit;
+    text-decoration: none;
+  }
+  table.lead-record-table.fx-cards .customer-link b {
+    display: block;
+    color: var(--ink);
+    font-size: 16px;
+    line-height: 1.3;
+  }
+  table.lead-record-table.fx-cards .customer-link .avatar.small {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    font-size: 15px;
+  }
+  table.lead-record-table.fx-cards td[data-field="__serial"] {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    display: block;
+    min-width: 0;
+    min-height: 0;
+    text-align: center;
+    padding: 2px 8px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--surface-sunken);
+    color: var(--ink-3);
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  table.lead-record-table.fx-cards td[data-field="__select"] {
+    position: absolute;
+    top: 8px;
+    right: 6px;
+    z-index: 1;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+  table.lead-record-table.fx-cards td[data-field="__select"] input {
+    width: 22px;
+    height: 22px;
+    margin: 9px;
+  }
+  table.lead-record-table.fx-cards
+    tr:has(td[data-field="__select"])
+    td[data-field="__serial"] {
+    right: 50px;
+  }
+  table.lead-record-table.fx-cards .lead-phone-call {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  table.lead-record-table.fx-cards .lead-phone-number {
+    font-size: 14.5px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  table.lead-record-table.fx-cards .call-button {
+    min-height: 40px;
+    padding: 0 16px;
+    border-color: var(--navy);
+    background: var(--navy);
+    color: #fff;
+  }
+  table.lead-record-table.fx-cards td[data-field="details"],
+  table.lead-record-table.fx-cards td[data-field="actions"] {
+    display: block;
+    padding: 12px 0;
+  }
+  table.lead-record-table.fx-cards td[data-field="details"]::before,
+  table.lead-record-table.fx-cards td[data-field="actions"]::before {
+    display: none;
+  }
+  table.lead-record-table.fx-cards td[data-field="details"] .button,
+  table.lead-record-table.fx-cards td[data-field="actions"] .button {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+  }
+  table.lead-record-table.fx-cards .lead-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  table.lead-record-table.fx-cards .lead-row-actions > * {
+    flex: 1 1 140px;
+  }
+
+  /* A list of cards sits on the page itself rather than in a white box. */
+  main .panel:has(table.fx-cards) {
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  main .panel:has(table.fx-cards) > .toolbar {
+    margin-bottom: 12px;
+  }
+
+  .pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .pagination > span:first-child {
+    width: 100%;
+    text-align: center;
+  }
+  .pagination > .button {
+    flex: 1 1 0;
+    min-height: 46px;
+  }
+}
+
+/* ------------------------------------- dialogs as sheets from the bottom */
+@media (max-width: 640px) {
+  body dialog[open] {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 28px - var(--safe-top));
+    margin: auto 0 0;
+    padding: 26px calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom))
+      calc(16px + var(--safe-left));
+    border: 0;
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -18px 48px rgb(14 30 48 / 24%);
+    animation: m-sheet-up 360ms var(--sheet-ease);
+  }
+  body dialog[open]::before {
+    content: "";
+    position: absolute;
+    top: 9px;
+    left: 50%;
+    width: 40px;
+    height: 5px;
+    margin-left: -20px;
+    border-radius: 999px;
+    background: var(--border-strong);
+  }
+  body dialog.fx-closing {
+    animation: m-sheet-down 160ms ease-in forwards;
+  }
+  dialog > header {
+    margin-bottom: 18px;
+  }
+  body dialog[open] .call-form-actions {
+    bottom: calc(-16px - var(--safe-bottom));
+    margin: 0 calc(-16px - var(--safe-right)) calc(-16px - var(--safe-bottom))
+      calc(-16px - var(--safe-left));
+    padding: 12px calc(16px + var(--safe-right)) calc(12px + var(--safe-bottom))
+      calc(16px + var(--safe-left));
+  }
+  dialog > header h2 {
+    font-size: 19px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tabbar-item.active .tabbar-icon::before,
+  table.fx-cards tbody tr,
+  .mobile-filters-body,
+  .has-tabbar .notification-panel,
+  body dialog[open] {
+    animation: none;
+  }
+}
+
+/* Touch tablets: two cards side by side. */
+@media (min-width: 721px) and (max-width: 1024px) and (pointer: coarse) {
+  table.fx-cards tbody {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+  }
+  table.fx-cards tbody tr {
+    margin: 0;
+  }
+}

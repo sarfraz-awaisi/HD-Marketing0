@@ -12,6 +12,8 @@ import "./styles/animations.css";
 import "./styles/tokens.css";
 import "./styles/theme.css";
 import "./styles/skeleton.css";
+// Phones: tab bar, cards, sheets. Last, so it adjusts the styles above.
+import "./styles/mobile.css";
 const queryClient = new QueryClient({ defaultOptions: queryDefaults });
 loadFonts();
 createRoot(document.getElementById("root")).render(
