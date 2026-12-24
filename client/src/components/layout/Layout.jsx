@@ -1,5 +1,10 @@
 import { formatLeadNo } from "../../lib/formatLeadNo";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import {
+  NavLink,
+  Outlet,
+  useLocation,
+  useNavigationType,
+} from "react-router-dom";
 import { Suspense, useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -22,7 +27,9 @@ import IdleGuard from "../common/IdleGuard";
 import { useSecurityAlertSummary } from "../../lib/securityAlerts";
 import { useMetaSummary, metaApi, platformLabel } from "../../lib/meta";
 import { POLL } from "../../lib/polling";
-import { breadcrumb, navigationFor } from "./navigation";
+import { breadcrumb, mobileTabsFor, navigationFor } from "./navigation";
+import MobileTabBar from "./MobileTabBar";
+import { usePhone } from "../../lib/useMediaQuery";
 import { roleLabel, workDaysText } from "../../lib/roles";
 import { clockLabel } from "../../lib/attendance";
 // The separate Telesales CRM, opened in a new tab from every role's top bar.
@@ -31,16 +38,25 @@ export const TELESALES_URL = "https://hd-telesales.vercel.app/";
 const collapseKey = "hd-crm-sidebar-collapsed";
 function storedCollapse() {
   try {
-    return localStorage.getItem(collapseKey) === "1";
+    const stored = localStorage.getItem(collapseKey);
+    if (stored !== null) return stored === "1";
   } catch {
-    return false;
+    /* No stored choice to read. */
   }
+  // No choice yet: tablets start with the narrow icon menu, leaving the
+  // page more room.
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(min-width: 801px) and (max-width: 1180px)").matches
+  );
 }
 export default function Layout() {
   const { user, logout } = useAuth();
   const security = useSecurityAlertSummary(user.role === "admin");
   const social = useMetaSummary(user);
   const { pathname } = useLocation();
+  const navigationType = useNavigationType();
+  const phone = usePhone();
   const [open, setOpen] = useState(false),
     [notices, setNotices] = useState(false),
     [profile, setProfile] = useState(false),
@@ -67,6 +83,19 @@ export default function Layout() {
     document.addEventListener("keydown", close);
     return () => document.removeEventListener("keydown", close);
   }, []);
+  // On a phone a newly opened page starts at its top; Back keeps the
+  // browser's own scroll position, and turning the phone changes nothing.
+  const scrollRule = useRef({ phone, navigationType });
+  scrollRule.current = { phone, navigationType };
+  useEffect(() => {
+    const { phone: small, navigationType: how } = scrollRule.current;
+    if (small && how !== "POP") window.scrollTo?.(0, 0);
+  }, [pathname]);
+  function closeAll() {
+    setOpen(false);
+    setNotices(false);
+    setProfile(false);
+  }
   // A press anywhere outside an open menu (and its own button) closes it.
   const bellButton = useRef(null),
     noticePanel = useRef(null),
@@ -164,7 +193,13 @@ export default function Layout() {
     qc.clear();
   }
   return (
-    <div className={collapsed ? "shell nav-collapsed" : "shell"}>
+    <div
+      className={
+        "shell" +
+        (collapsed ? " nav-collapsed" : "") +
+        (phone ? " has-tabbar" : "")
+      }
+    >
       <IdleGuard />
       {open && (
         <button
@@ -528,6 +563,23 @@ export default function Layout() {
           HD Marketing · {user.name} · {user.id.slice(0, 8)}
         </footer>
       </div>
+      {/* Phones: the open notifications or profile panel rises from the
+          bottom over a dimmed page; a press on the page closes it. */}
+      {phone && (notices || profile) && (
+        <div className="sheet-backdrop" aria-hidden="true" />
+      )}
+      {phone && (
+        <MobileTabBar
+          tabs={mobileTabsFor(user.role)}
+          menuOpen={open}
+          onMore={() => {
+            const next = !open;
+            closeAll();
+            setOpen(next);
+          }}
+          onNavigate={closeAll}
+        />
+      )}
     </div>
   );
 }

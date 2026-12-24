@@ -43,6 +43,7 @@ import {
   reportNumber,
 } from "../../lib/reportDrilldown";
 import { useDrillUrl } from "../../lib/useDrillUrl";
+import { usePhone } from "../../lib/useMediaQuery";
 // The records behind a dashboard number (update 051), loaded when opened.
 const ReportDrilldown = lazy(
   () => import("../../components/reports/ReportDrilldown"),
@@ -185,6 +186,9 @@ export default function Dashboard() {
   // Update 063: Today's calling numbers that open the team records.
   const activity = useCallActivity();
   const [teamOpen, setTeamOpen] = useState(null);
+  // Phones show the top 10 of the leaderboard until asked for everyone.
+  const phone = usePhone();
+  const [allLeaders, setAllLeaders] = useState(false);
   const notConnected = admin
     ? (activity.data?.agents || []).reduce(
         (n, a) => n + (a.not_connected || 0),
@@ -540,20 +544,32 @@ export default function Dashboard() {
             <Link to="/kpis">Daily KPIs ↗</Link>
           </div>
           {leaders.length ? (
-            leaders.map((a, i) => (
-              <div className="list-row" key={i}>
-                <span className="rank">{i + 1}</span>
-                <div>
-                  <b>{a.name}</b>
-                  <small>{a.completed_calls} completed calls</small>
+            (phone && !allLeaders ? leaders.slice(0, 10) : leaders).map(
+              (a, i) => (
+                <div className="list-row" key={i}>
+                  <span className="rank">{i + 1}</span>
+                  <div>
+                    <b>{a.name}</b>
+                    <small>{a.completed_calls} completed calls</small>
+                  </div>
+                  <strong>
+                    {a.won_deals} <small>won</small>
+                  </strong>
                 </div>
-                <strong>
-                  {a.won_deals} <small>won</small>
-                </strong>
-              </div>
-            ))
+              ),
+            )
           ) : (
             <div className="empty">No ranked activity yet this month.</div>
+          )}
+          {phone && leaders.length > 10 && (
+            <button
+              type="button"
+              className="button secondary leaders-more"
+              aria-expanded={allLeaders}
+              onClick={() => setAllLeaders((value) => !value)}
+            >
+              {allLeaders ? "Show top 10" : `Show all ${leaders.length}`}
+            </button>
           )}
         </section>
       </div>

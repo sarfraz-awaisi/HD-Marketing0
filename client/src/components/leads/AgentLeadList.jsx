@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, date } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
+import MobileFilters from "../common/MobileFilters";
 import { invalidateWorkspace } from "../../lib/invalidateWorkspace";
 import { useUrlFilters } from "../../lib/useUrlFilters";
 import { callOutcomes, followUpNotice } from "../../lib/calls";
@@ -156,52 +157,54 @@ export default function AgentLeadList({ importId }) {
       <section className="panel">
         <div className="toolbar lead-toolbar">
           <LeadSearch value={f.q} onSearch={(q) => set({ q })} />
-          <LeadDates label="Date received" value={f} onChange={set} />
-          <select
-            aria-label="Filter by first call"
-            value={f.call}
-            onChange={(e) => set({ call: e.target.value })}
-          >
-            <option value="">Any first-call state</option>
-            {Object.entries(callLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter by last call"
-            value={f.outcome}
-            onChange={(e) => set({ outcome: e.target.value })}
-          >
-            <option value="">Any last call</option>
-            {callOutcomes.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter by temperature"
-            value={f.temperature}
-            onChange={(e) => set({ temperature: e.target.value })}
-          >
-            <option value="">All temperatures</option>
-            {temperatures.map((t) => (
-              <option key={t.value} value={t.value}>
-                {`${t.emoji} ${t.label}`}
-              </option>
-            ))}
-          </select>
-          {/* Update 061: leads that came from another agent. */}
-          <select
-            aria-label="Filter by assignment"
-            value={f.assignment}
-            onChange={(e) => set({ assignment: e.target.value })}
-          >
-            <option value="">Any assignment</option>
-            <option value="reassigned">Reassigned to me</option>
-          </select>
+          <MobileFilters count={filters.length - (f.q ? 1 : 0)}>
+            <LeadDates label="Date received" value={f} onChange={set} />
+            <select
+              aria-label="Filter by first call"
+              value={f.call}
+              onChange={(e) => set({ call: e.target.value })}
+            >
+              <option value="">Any first-call state</option>
+              {Object.entries(callLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by last call"
+              value={f.outcome}
+              onChange={(e) => set({ outcome: e.target.value })}
+            >
+              <option value="">Any last call</option>
+              {callOutcomes.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by temperature"
+              value={f.temperature}
+              onChange={(e) => set({ temperature: e.target.value })}
+            >
+              <option value="">All temperatures</option>
+              {temperatures.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {`${t.emoji} ${t.label}`}
+                </option>
+              ))}
+            </select>
+            {/* Update 061: leads that came from another agent. */}
+            <select
+              aria-label="Filter by assignment"
+              value={f.assignment}
+              onChange={(e) => set({ assignment: e.target.value })}
+            >
+              <option value="">Any assignment</option>
+              <option value="reassigned">Reassigned to me</option>
+            </select>
+          </MobileFilters>
         </div>
         <ActiveFilters items={filters} onReset={reset} />
         <ErrorBox error={q.error} />

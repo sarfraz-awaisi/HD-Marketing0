@@ -28,6 +28,7 @@ import LeadPhone from "./LeadPhone";
 import CallDialog from "../calls/CallDialog";
 import DeleteLeadsDialog from "./DeleteLeadsDialog";
 import { ActiveFilters, LeadSearch } from "./LeadSearch";
+import MobileFilters from "../common/MobileFilters";
 import LeadDates, { leadDaysQuery, leadDaysText } from "./LeadDates";
 import CountryFilter from "./CountryFilter";
 import { countryLabel } from "../../lib/countries";
@@ -414,140 +415,145 @@ export default function AdminLeadList({ neverAssigned = false }) {
       </p>
       <div className="toolbar lead-toolbar">
         <LeadSearch value={f.q} onSearch={(text) => set({ q: text })} />
-        {!neverAssigned && (
-          <LeadDates label="Date added" value={f} onChange={set} />
-        )}
-        {!neverAssigned && (
-          <select
-            aria-label="Filter by assignment"
-            value={assignment}
-            onChange={(e) => set({ assignment: e.target.value, agent: null })}
-          >
-            <option value="">All leads</option>
-            <option value="assigned">Assigned</option>
-            <option value="unassigned">Unassigned</option>
-          </select>
-        )}
-        {neverAssigned && (
-          <select
-            aria-label="Lead category"
-            value={uncalled ? "uncalled" : ""}
-            onChange={(e) => set({ category: e.target.value || null })}
-          >
-            {categories.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        )}
-        <AgentFilter
-          agents={agents}
-          current={uncalled}
-          value={agentIds}
-          onChange={(ids) =>
-            set({ agent: ids.length ? ids.join(",") : null, assignment: null })
-          }
-        />
-        {!neverAssigned && (
-          <select
-            aria-label="Filter by temperature"
-            value={f.temperature}
-            onChange={(e) => set({ temperature: e.target.value })}
-          >
-            <option value="">All temperatures</option>
-            {temperatureChoices.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        )}
-        {!neverAssigned && (
-          <select
-            aria-label="Filter by first call"
-            value={f.call}
-            onChange={(e) => set({ call: e.target.value })}
-          >
-            <option value="">Any first-call state</option>
-            {Object.entries(callLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        )}
-        {neverAssigned ? (
-          <OutcomeFilter
-            options={reassignableOutcomes}
-            value={f.outcomes ? f.outcomes.split(",") : []}
-            onChange={(list) =>
-              set({ outcomes: list.length ? list.join(",") : null })
-            }
-          />
-        ) : (
-          <select
-            aria-label="Filter by call outcome"
-            value={f.outcome}
-            onChange={(e) => set({ outcome: e.target.value })}
-          >
-            <option value="">All call outcomes</option>
-            {callOutcomes.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
-        )}
-        {!neverAssigned && (
-          <>
+        <MobileFilters count={chips.length - (f.q ? 1 : 0)}>
+          {!neverAssigned && (
+            <LeadDates label="Date added" value={f} onChange={set} />
+          )}
+          {!neverAssigned && (
             <select
-              aria-label="Filter by source"
-              value={f.source}
-              onChange={(e) => set({ source: e.target.value })}
+              aria-label="Filter by assignment"
+              value={assignment}
+              onChange={(e) => set({ assignment: e.target.value, agent: null })}
             >
-              <option value="">All sources</option>
-              {sources.map(([value, label]) => (
+              <option value="">All leads</option>
+              <option value="assigned">Assigned</option>
+              <option value="unassigned">Unassigned</option>
+            </select>
+          )}
+          {neverAssigned && (
+            <select
+              aria-label="Lead category"
+              value={uncalled ? "uncalled" : ""}
+              onChange={(e) => set({ category: e.target.value || null })}
+            >
+              {categories.map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
               ))}
             </select>
+          )}
+          <AgentFilter
+            agents={agents}
+            current={uncalled}
+            value={agentIds}
+            onChange={(ids) =>
+              set({
+                agent: ids.length ? ids.join(",") : null,
+                assignment: null,
+              })
+            }
+          />
+          {!neverAssigned && (
             <select
-              aria-label="Filter by lead file"
-              value={f.import_id}
-              onChange={(e) => set({ import_id: e.target.value })}
+              aria-label="Filter by temperature"
+              value={f.temperature}
+              onChange={(e) => set({ temperature: e.target.value })}
             >
-              <option value="">All lead files</option>
-              {fileOptions.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.file_name}
-                  {x.file_format === "sheets" ? " (Google Sheets)" : ""}
+              <option value="">All temperatures</option>
+              {temperatureChoices.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
                 </option>
               ))}
             </select>
-            <CountryFilter
-              value={f.country}
-              onChange={(country) => set({ country })}
+          )}
+          {!neverAssigned && (
+            <select
+              aria-label="Filter by first call"
+              value={f.call}
+              onChange={(e) => set({ call: e.target.value })}
+            >
+              <option value="">Any first-call state</option>
+              {Object.entries(callLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          )}
+          {neverAssigned ? (
+            <OutcomeFilter
+              options={reassignableOutcomes}
+              value={f.outcomes ? f.outcomes.split(",") : []}
+              onChange={(list) =>
+                set({ outcomes: list.length ? list.join(",") : null })
+              }
             />
-            {(teams.data?.teams || []).length > 0 && (
+          ) : (
+            <select
+              aria-label="Filter by call outcome"
+              value={f.outcome}
+              onChange={(e) => set({ outcome: e.target.value })}
+            >
+              <option value="">All call outcomes</option>
+              {callOutcomes.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+          )}
+          {!neverAssigned && (
+            <>
               <select
-                aria-label="Filter by team"
-                value={f.team}
-                onChange={(e) => set({ team: e.target.value })}
+                aria-label="Filter by source"
+                value={f.source}
+                onChange={(e) => set({ source: e.target.value })}
               >
-                <option value="">All teams and the company pool</option>
-                <option value="none">Company pool (no team)</option>
-                {teams.data.teams.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name}
-                    {x.active ? "" : " (inactive)"}
+                <option value="">All sources</option>
+                {sources.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
                   </option>
                 ))}
               </select>
-            )}
-          </>
-        )}
+              <select
+                aria-label="Filter by lead file"
+                value={f.import_id}
+                onChange={(e) => set({ import_id: e.target.value })}
+              >
+                <option value="">All lead files</option>
+                {fileOptions.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.file_name}
+                    {x.file_format === "sheets" ? " (Google Sheets)" : ""}
+                  </option>
+                ))}
+              </select>
+              <CountryFilter
+                value={f.country}
+                onChange={(country) => set({ country })}
+              />
+              {(teams.data?.teams || []).length > 0 && (
+                <select
+                  aria-label="Filter by team"
+                  value={f.team}
+                  onChange={(e) => set({ team: e.target.value })}
+                >
+                  <option value="">All teams and the company pool</option>
+                  <option value="none">Company pool (no team)</option>
+                  {teams.data.teams.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                      {x.active ? "" : " (inactive)"}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </>
+          )}
+        </MobileFilters>
       </div>
       <ActiveFilters items={chips} onReset={reset} />
       <ErrorBox error={error || q.error} />
