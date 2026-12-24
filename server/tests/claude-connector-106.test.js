@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import request from "supertest";
 import { createHash, randomBytes } from "node:crypto";
 import { createApp } from "../src/app.js";
@@ -399,7 +407,11 @@ describe("discovery", () => {
         revocation_endpoint: PUBLIC + "/api/mcp/oauth/revoke",
         code_challenge_methods_supported: ["S256"],
         response_types_supported: ["code"],
-        token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
+        token_endpoint_auth_methods_supported: [
+          "none",
+          "client_secret_post",
+          "client_secret_basic",
+        ],
         authorization_response_iss_parameter_supported: true,
       });
       expect(response.body.grant_types_supported).toEqual(
@@ -453,7 +465,11 @@ describe("registration", () => {
   });
   it("accepts the scopes and client secret Claude may register with", async () => {
     const server = serve();
-    for (const scope of ["claudeai", "crm.read payroll.read", "openid crm.read"]) {
+    for (const scope of [
+      "claudeai",
+      "crm.read payroll.read",
+      "openid crm.read",
+    ]) {
       const named = await register(server, { scope });
       expect(named.status, scope).toBe(201);
       expect(named.body.scope).toBeUndefined();
@@ -1112,6 +1128,123 @@ describe("tools", () => {
     expect(bad.result?.isError ?? Boolean(bad.error)).toBe(true);
     expect((await one("select count(*)::int n from public.leads")).n).toBe(4);
     expect((await one("select count(*)::int n from public.deals")).n).toBe(1);
+  });
+  it("reports check-in and check-out times for one employee and for everyone", async () => {
+    // Shift 10:00-18:00, Monday to Saturday, 15 grace minutes.
+    await pg.exec(
+      "insert into attendance_policies(name,shift_start,shift_end,work_days,grace_minutes,effective_from) select 'Connector shift','10:00','18:00','{1,2,3,4,5,6}',15,'2026-10-26' where not exists(select 1 from attendance_policies where effective_from='2026-10-26');update attendance_periods set starts_on='2026-10-26';",
+    );
+    const at = (user, kind, day, time) =>
+      one(`select public.attendance_check_${kind}_at($1,$2,'t')`, [
+        user,
+        `${day}T${time}:00+05:00`,
+      ]);
+    await at(ali, "in", "2026-10-27", "10:20");
+    await at(ali, "out", "2026-10-27", "17:30");
+    await at(ali, "in", "2026-10-28", "10:05");
+    await at(ali, "out", "2026-10-28", "18:10");
+    await at(sara, "in", "2026-10-27", "09:55");
+    await at(sara, "out", "2026-10-27", "18:00");
+
+    const one_ = await call(server, flow.access, "get_attendance_times", {
+      employee: "ali",
+      from: "2026-10-26",
+      to: "2026-10-28",
+    });
+    expect(one_.result?.isError, one_.text).toBeFalsy();
+    expect(one_.json.data).toMatchObject({
+      employee: "Ali Agent",
+      role: "agent",
+      check_in_times: {
+        average: "10:13",
+        earliest: "10:05",
+        latest: "10:20",
+        days: 2,
+      },
+      check_out_times: { earliest: "17:30", latest: "18:10", days: 2 },
+    });
+    expect(one_.json.data.totals).toMatchObject({
+      present_days: 2,
+      late_days: 1,
+    });
+    expect(one_.json.data.days).toEqual([
+      expect.objectContaining({
+        date: "2026-10-26",
+        weekday: "Monday",
+        state: "absent",
+      }),
+      expect.objectContaining({
+        date: "2026-10-27",
+        weekday: "Tuesday",
+        state: "checked_out",
+        check_in: "10:20",
+        check_out: "17:30",
+        punctuality: "late",
+        late_minutes: 20,
+        early_departure_minutes: 30,
+        worked_hours: 7.2,
+        shift: "10:00-18:00",
+      }),
+      expect.objectContaining({
+        date: "2026-10-28",
+        check_in: "10:05",
+        check_out: "18:10",
+        punctuality: "within_grace",
+      }),
+    ]);
+    expect(one_.json.definitions.check_in).toMatch(/Pakistan time/);
+    expect(one_.text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/i);
+
+    // Everyone on one day, and only the late check-ins.
+    const day = await call(server, flow.access, "get_attendance_times", {
+      from: "2026-10-27",
+      to: "2026-10-27",
+      role: "agent",
+    });
+    expect(day.result?.isError, day.text).toBeFalsy();
+    const rows = day.json.data.days[0].employees;
+    expect(rows.find((r) => r.employee === "Ali Agent")).toMatchObject({
+      check_in: "10:20",
+      check_out: "17:30",
+      punctuality: "late",
+    });
+    expect(rows.find((r) => r.employee === "Sara Agent")).toMatchObject({
+      check_in: "09:55",
+      check_out: "18:00",
+      punctuality: "on_time",
+    });
+    expect(rows.every((r) => r.role === "agent")).toBe(true);
+    const late = await call(server, flow.access, "get_attendance_times", {
+      from: "2026-10-27",
+      to: "2026-10-27",
+      late_only: true,
+    });
+    expect(late.json.data.days[0].employees.map((r) => r.employee)).toEqual([
+      "Ali Agent",
+    ]);
+
+    // Names that match several people or nobody, and periods too long.
+    const several = await call(server, flow.access, "get_attendance_times", {
+      employee: "agent",
+    });
+    expect(several.result.isError).toBe(true);
+    expect(several.text).toMatch(/Several employees match/);
+    const nobody = await call(server, flow.access, "get_attendance_times", {
+      employee: "Nobody Here",
+    });
+    expect(nobody.result.isError).toBe(true);
+    expect(nobody.text).toMatch(/No employee with attendance matches/);
+    const longOne = await call(server, flow.access, "get_attendance_times", {
+      employee: "ali",
+      from: "2026-08-01",
+      to: "2026-10-28",
+    });
+    expect(longOne.text).toMatch(/at most 62 days/);
+    const longAll = await call(server, flow.access, "get_attendance_times", {
+      from: "2026-10-01",
+      to: "2026-10-28",
+    });
+    expect(longAll.text).toMatch(/at most 7 days/);
   });
   it("refuses oversized periods and lists", async () => {
     const long = await call(server, flow.access, "get_kpi_status", {
