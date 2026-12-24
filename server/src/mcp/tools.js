@@ -10,6 +10,7 @@ import {
   addDays,
   periodFields,
   periodShown,
+  pkTime,
   pkToday,
   resolvePeriod,
   PeriodError,
@@ -36,7 +37,11 @@ async function rpc(ctx, name, args) {
     throw new ToolError("The CRM refused this report for your account.");
   if (["PGRST202", "42883"].includes(error.code))
     throw new ToolError("This report needs a newer CRM database update.");
-  if (["22023", "P0001", "P0002"].includes(error.code) && error.message)
+  if (
+    (["22023", "P0001", "P0002"].includes(error.code) ||
+      /^HA4\d\d$/.test(error.code ?? "")) &&
+    error.message
+  )
     throw new ToolError(text(error.message, 200));
   throw Object.assign(new Error(`${name} failed`), { code: error.code });
 }
@@ -94,6 +99,146 @@ async function findAgent(ctx, ref) {
     }.`,
   );
 }
+
+// ---------------------------------------------------------- attendance
+const employeeRef = z
+  .string()
+  .trim()
+  .min(1)
+  .max(60)
+  .regex(/^[\p{L}\p{N} .'-]+$/u, "Use the employee's name or CRM UID")
+  .describe(
+    "The employee's name (or part of it) or their CRM UID number: an agent, staff member or administrator.",
+  );
+// Everyone whose attendance the CRM tracks or has records for, active or
+// not (attendance_employees, as Attendance management lists them).
+async function findEmployee(ctx, ref) {
+  ctx.cache.employees ??= rpc(ctx, "attendance_employees", {});
+  const people = (await ctx.cache.employees) ?? [];
+  const wanted = squash(ref);
+  const shown = (e) =>
+    `${text(e.name, 60)} (${[e.uid ? `UID ${e.uid}` : null, e.role, e.active ? null : "disabled"].filter(Boolean).join(", ")})`;
+  let match = /^\d{1,9}$/.test(wanted)
+    ? people.filter((e) => String(e.uid) === wanted)
+    : [];
+  if (!match.length) match = people.filter((e) => squash(e.name) === wanted);
+  if (!match.length)
+    match = people.filter((e) => squash(e.name).includes(wanted));
+  if (match.length === 1) return match[0];
+  if (match.length > 1)
+    throw new ToolError(
+      `Several employees match "${text(ref, 40)}": ${match.slice(0, 10).map(shown).join(", ")}. Ask which one is meant, then use the name in full or the UID.`,
+    );
+  throw new ToolError(
+    `No employee with attendance matches "${text(ref, 40)}". Employees: ${
+      people
+        .filter((e) => e.active)
+        .slice(0, 40)
+        .map(shown)
+        .join(", ") || "none"
+    }.`,
+  );
+}
+const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+const weekday = (day) => WEEKDAYS[new Date(day + "T00:00:00Z").getUTCDay()];
+const hours = (minutes) =>
+  num(minutes) === null ? null : Math.round((num(minutes) / 60) * 10) / 10;
+// A check-in or check-out as a Pakistan clock time ("09:05"); with its
+// date when it falls on another day (a checkout after midnight).
+function clock(value, day) {
+  const shown = pkTime(value);
+  if (!shown) return null;
+  return shown.slice(0, 10) === day ? shown.slice(11, 16) : shown.slice(0, 16);
+}
+const shiftText = (start, end) =>
+  start && end
+    ? `${String(start).slice(0, 5)}-${String(end).slice(0, 5)}`
+    : null;
+// Only the fields with something to say, so long registers stay small.
+const filled = (row) =>
+  Object.fromEntries(
+    Object.entries(row).filter(
+      ([, v]) => v !== null && v !== undefined && v !== false,
+    ),
+  );
+// One attendance day (attendance_days) as the report shows it.
+function attendanceDay(d) {
+  return filled({
+    state: d.state,
+    check_in: clock(d.check_in_at, d.day),
+    check_out: d.check_out_at
+      ? clock(d.check_out_at, d.day)
+      : d.check_in_at
+        ? "not checked out"
+        : null,
+    punctuality: d.punctuality,
+    late_minutes: num(d.late_minutes) || null,
+    worked_hours: d.check_out_at ? hours(d.worked_minutes) : null,
+    early_departure_minutes: num(d.early_departure_minutes) || null,
+    overtime_hours: num(d.overtime_minutes) ? hours(d.overtime_minutes) : null,
+    shift: shiftText(d.shift_start, d.shift_end),
+    holiday: text(d.holiday, 60),
+    leave: text(d.leave_type, 30),
+    corrected: Boolean(d.corrected),
+    pending_correction: Boolean(d.pending_correction),
+  });
+}
+// Earliest, latest and average of the clock times on their own day.
+function clockStats(times) {
+  const minutes = times
+    .filter((t) => /^\d\d:\d\d$/.test(t ?? ""))
+    .map((t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)));
+  if (!minutes.length) return null;
+  const hm = (m) =>
+    `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  return {
+    average: hm(
+      Math.round(minutes.reduce((a, b) => a + b, 0) / minutes.length),
+    ),
+    earliest: hm(Math.min(...minutes)),
+    latest: hm(Math.max(...minutes)),
+    days: minutes.length,
+  };
+}
+// An employee's period totals (attendance_totals / attendance_period).
+const attendanceTotals = (e = {}) => ({
+  scheduled_days: e.scheduled_days,
+  present_days: e.present_days,
+  on_time_days: e.on_time_days,
+  late_days: e.late_days,
+  leave_days: e.leave_days,
+  absent_days: e.absent_days,
+  incomplete_days: e.incomplete_days,
+  holiday_days: e.holiday_days,
+  attendance_percent: e.attendance_percent,
+  worked_hours: hours(e.worked_minutes ?? 0),
+  overtime_hours: hours(e.overtime_minutes ?? 0),
+  early_departure_days: e.early_departure_days,
+});
+const ATTENDANCE_TIME_DEFINITIONS = {
+  check_in:
+    "When the employee checked in, Pakistan time (HH:MM; with the date when it was on another day).",
+  check_out:
+    'When the employee checked out, Pakistan time; "not checked out" when the day has a check-in only.',
+  state:
+    "checked_in (at work now), checked_out, incomplete (checked in, never checked out), absent, not_checked_in (today, shift not over yet), leave, holiday, day_off, not_employed (outside the employee's attendance dates).",
+  punctuality:
+    "on_time, within_grace (late but within the grace minutes), late: the check-in against the shift start.",
+  late_minutes: "Minutes after the shift start at check-in.",
+  worked_hours: "Check-in to check-out of the day.",
+  early_departure_minutes: "Minutes before the shift end at check-out.",
+  shift: "The employee's shift that day, Pakistan time.",
+  corrected: "The times were changed by an approved correction.",
+  pending_correction: "The employee asked for a correction that is waiting.",
+};
 
 // One agent's numbers from Team performance (report_team) and the Reports
 // page's Agents table (report_agents), under the CRM's metric names.
@@ -1547,18 +1692,7 @@ export const TOOLS = [
         role: e.role,
         active: e.active,
         department: text(e.department?.name ?? e.department, 60),
-        scheduled_days: e.scheduled_days,
-        present_days: e.present_days,
-        on_time_days: e.on_time_days,
-        late_days: e.late_days,
-        leave_days: e.leave_days,
-        absent_days: e.absent_days,
-        incomplete_days: e.incomplete_days,
-        holiday_days: e.holiday_days,
-        attendance_percent: e.attendance_percent,
-        worked_hours: Math.round(((e.worked_minutes ?? 0) / 60) * 10) / 10,
-        overtime_hours: Math.round(((e.overtime_minutes ?? 0) / 60) * 10) / 10,
-        early_departure_days: e.early_departure_days,
+        ...attendanceTotals(e),
       }));
       return report({
         title: "Attendance summary",
@@ -1588,6 +1722,150 @@ export const TOOLS = [
             "Each day: how many employees were present, late, on leave, absent or incomplete.",
         },
         records: args.include_employees === false ? 0 : people.length,
+      });
+    },
+  },
+  {
+    name: "get_attendance_times",
+    title: "Attendance check-in and check-out times",
+    description:
+      "Check-in and check-out times from attendance, in Pakistan time. Name an employee (agent, staff or administrator, by name or UID) for each of their days in a period of up to 62 days: check-in, check-out, late minutes, worked hours, early departure and the day's state, with their totals and average check-in and check-out times. Without an employee: everyone's times for each day of a period of up to 7 days (default today).",
+    input: z
+      .object({
+        employee: employeeRef.optional(),
+        ...range("today"),
+        role: z
+          .enum(["agent", "staff", "admin"])
+          .optional()
+          .describe(
+            "Without an employee: only employees with this role (for example agent).",
+          ),
+        late_only: z
+          .boolean()
+          .optional()
+          .describe(
+            "Only days with a late check-in (beyond the grace minutes).",
+          ),
+      })
+      .strict(),
+    async run(ctx, args) {
+      const today = pkToday();
+      if (args.employee) {
+        const p = period(args, { maxDays: 62, fallback: "this_month" });
+        const person = await findEmployee(ctx, args.employee);
+        const result = await rpc(ctx, "attendance_employee", {
+          p_user: person.id,
+          p_from: p.from,
+          p_to: p.to,
+        });
+        const days = (result?.days ?? [])
+          .filter((d) => !args.late_only || d.punctuality === "late")
+          .sort((a, b) => (a.day < b.day ? -1 : 1))
+          .map((d) => ({
+            date: d.day,
+            weekday: weekday(d.day),
+            ...attendanceDay(d),
+          }));
+        const employee = result?.employee ?? {};
+        return report({
+          title: "Attendance check-in and check-out times",
+          period: periodShown(p),
+          data: {
+            employee: text(employee.name ?? person.name, 60),
+            uid: employee.uid ?? person.uid,
+            role: employee.role ?? person.role,
+            active: employee.active ?? person.active,
+            department: text(employee.department ?? person.department, 60),
+            shift_now: shiftText(
+              employee.shift?.shift_start,
+              employee.shift?.shift_end,
+            ),
+            totals: attendanceTotals(result?.totals ?? {}),
+            check_in_times: clockStats(days.map((d) => d.check_in)),
+            check_out_times: clockStats(
+              days.map((d) => (d.state === "checked_out" ? d.check_out : null)),
+            ),
+            days,
+          },
+          definitions: {
+            ...ATTENDANCE_TIME_DEFINITIONS,
+            check_in_times:
+              "Average, earliest and latest check-in over the days listed.",
+            check_out_times:
+              "Average, earliest and latest check-out over the checked-out days listed.",
+            totals:
+              "The period's attendance totals, as Attendance management shows them.",
+          },
+          notes: [
+            ...(days.length
+              ? []
+              : [
+                  args.late_only
+                    ? "No late check-ins in this period."
+                    : "No attendance days in this period (attendance may not be tracked for this employee then).",
+                ]),
+            "Days off, upcoming days and days before attendance tracking are left out.",
+          ],
+          records: days.length,
+        });
+      }
+      const p = period(args, { maxDays: 7, fallback: "today" });
+      const dates = [];
+      for (let d = p.from; d <= p.to && d <= today; d = addDays(d, 1))
+        dates.push(d);
+      const registers = await Promise.all(
+        dates.map((day) =>
+          rpc(ctx, "attendance_daily", {
+            p_date: day,
+            p_search: null,
+            p_role: args.role ?? null,
+            p_state: null,
+            p_punctuality: args.late_only ? "late" : null,
+            p_account: null,
+            p_page: 1,
+            p_limit: 1000,
+          }),
+        ),
+      );
+      let records = 0;
+      const days = registers.map((r, i) => {
+        const employees = (r?.data ?? [])
+          .filter((d) => d.state !== "upcoming")
+          .map((d) =>
+            filled({
+              employee: text(d.name, 60),
+              uid: d.uid,
+              role: d.role,
+              disabled: d.account_active === false,
+              ...attendanceDay(d),
+            }),
+          );
+        records += employees.length;
+        return {
+          date: dates[i],
+          weekday: weekday(dates[i]),
+          states: r?.summary?.states ?? {},
+          punctuality: r?.summary?.punctuality ?? {},
+          employees,
+        };
+      });
+      return report({
+        title: "Attendance check-in and check-out times",
+        period: periodShown(p),
+        data: { days },
+        definitions: {
+          ...ATTENDANCE_TIME_DEFINITIONS,
+          states:
+            "How many tracked employees were in each state that day (every role, whatever the filters).",
+        },
+        notes: [
+          ...(p.to > today ? ["Days after today are left out."] : []),
+          ...(args.late_only
+            ? ["Only late check-ins (beyond the grace minutes)."]
+            : []),
+          "Each day lists the employees whose attendance was tracked that day; name one employee for up to 62 days of their times.",
+        ],
+        records,
       });
     },
   },
