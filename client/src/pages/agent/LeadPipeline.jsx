@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, date } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import { invalidateWorkspace } from "../../lib/invalidateWorkspace";
+import { useSteadyRows } from "../../lib/useSteadyRows";
 import { useUrlFilters } from "../../lib/useUrlFilters";
 import { followUpNotice } from "../../lib/calls";
 import { formatLeadNo } from "../../lib/formatLeadNo";
@@ -103,6 +104,13 @@ export default function LeadPipeline() {
     // pages then show the page those results are for.
     placeholderData: (previous) => previous,
   });
+  // On phones the list keeps its order while the agent calls, so saving a
+  // call no longer sends them back to the top (lib/useSteadyRows).
+  const steady = useSteadyRows(q.data?.data, params.toString());
+  const call = (lead) => {
+    steady.hold();
+    setDialLead(lead);
+  };
   // Update 093: the leads no longer yours; on the current view only for
   // their number.
   const movedParams = new URLSearchParams({
@@ -333,9 +341,10 @@ export default function LeadPipeline() {
                 <div className="pipeline-table">
                   <Table
                     showSerial
+                    listOnPhone
                     page={q.data.page ?? page}
                     count={q.data.count}
-                    rows={q.data.data}
+                    rows={steady.rows}
                     empty={
                       filters.length
                         ? "No pipeline leads match these filters. Reset filters to see your whole pipeline."
@@ -352,9 +361,7 @@ export default function LeadPipeline() {
                       {
                         key: "phone",
                         label: "Phone",
-                        render: (r) => (
-                          <LeadPhone lead={r} onCall={setDialLead} />
-                        ),
+                        render: (r) => <LeadPhone lead={r} onCall={call} />,
                       },
                       {
                         key: "temperature",
@@ -442,6 +449,7 @@ export default function LeadPipeline() {
           role={user.role}
           onClose={() => setDialLead(null)}
           onSaved={(result) => {
+            steady.remember(dialLead, result);
             setDialLead(null);
             invalidateWorkspace(qc);
             toast(followUpNotice(result, date) || "Call saved");
@@ -478,6 +486,7 @@ function MovedLeads({ query, page, search, onSearch, onPage }) {
         <>
           <Table
             showSerial
+            listOnPhone
             page={query.data.page ?? page}
             count={query.data.count}
             rows={query.data.data}

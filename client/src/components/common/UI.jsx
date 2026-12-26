@@ -243,6 +243,9 @@ export function Table({
   pageSize = 20,
   count,
   selection,
+  // A lead list that shows as a compact list on phones, one short row per
+  // lead, instead of cards (styles/mobile.css).
+  listOnPhone = false,
 }) {
   if (selection)
     columns = [
@@ -310,9 +313,9 @@ export function Table({
         tabIndex={0}
       >
         {/* fx-cards: on phones each row shows as a card of labelled
-            values (styles/mobile.css). */}
+            values (styles/mobile.css); phone-list rows are compact. */}
         <table
-          className={`fx-table fx-cards${showSerial ? " lead-record-table" : ""}`}
+          className={`fx-table fx-cards${showSerial ? " lead-record-table" : ""}${listOnPhone ? " phone-list" : ""}`}
         >
           <thead>
             <tr>
