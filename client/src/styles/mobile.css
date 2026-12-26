@@ -700,6 +700,241 @@
   }
 }
 
+/* ------------------------------------ lead lists as a compact list on phones */
+/* Agents scroll through many leads, so a lead list (Table listOnPhone) is a
+   list here rather than cards: one short row per lead with the customer on
+   the first line, the number and the lead's state below, and a round Call
+   button on the right. Tapping the row opens the lead. Touch tablets keep
+   the cards. */
+@media (max-width: 720px) {
+  table.lead-record-table.fx-cards.phone-list tbody {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+  }
+  table.lead-record-table.fx-cards.phone-list tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 8px;
+    min-height: 64px;
+    margin: 0;
+    padding: 10px 66px 10px 42px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    animation: none;
+    transition: background-color var(--dur-fast) ease;
+  }
+  table.lead-record-table.fx-cards.phone-list tbody tr:last-child {
+    border-bottom: 0;
+  }
+  table.lead-record-table.fx-cards.phone-list tbody tr:not(:has(.call-button)) {
+    padding-right: 14px;
+  }
+  table.lead-record-table.fx-cards.phone-list tbody tr:focus-within {
+    border-color: var(--border);
+    box-shadow: inset 3px 0 0 var(--brand-gold-300);
+  }
+  table.lead-record-table.fx-cards.phone-list
+    tbody
+    tr:has(.customer-link:active) {
+    background: var(--surface-sunken);
+  }
+  table.lead-record-table.fx-cards.phone-list td {
+    display: inline-flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    order: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    font-size: 12.5px;
+    text-align: left;
+  }
+  table.lead-record-table.fx-cards.phone-list td::before {
+    display: none;
+  }
+  /* The # of the lead in the list, at the start of its row. */
+  table.lead-record-table.fx-cards.phone-list td[data-field="__serial"] {
+    top: 12px;
+    right: auto;
+    left: 6px;
+    width: 30px;
+    padding: 2px 0;
+    border-radius: 0;
+    background: none;
+    color: var(--ink-3);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  /* First line: the customer, with the Reassigned and New flags. */
+  table.lead-record-table.fx-cards.phone-list td[data-field="name"],
+  table.lead-record-table.fx-cards.phone-list td[data-field="__serial"] + td {
+    display: block;
+    flex: 1 0 100%;
+    min-width: 0;
+    padding: 0;
+  }
+  table.lead-record-table.fx-cards.phone-list .customer-link {
+    display: block;
+    min-width: 0;
+  }
+  /* The whole row opens the lead; its buttons stay on top. */
+  table.lead-record-table.fx-cards.phone-list .customer-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  table.lead-record-table.fx-cards.phone-list
+    td
+    :where(button, input, select, textarea, a:not(.customer-link)) {
+    position: relative;
+    z-index: 1;
+  }
+  table.lead-record-table.fx-cards.phone-list .customer-link .avatar.small,
+  table.lead-record-table.fx-cards.phone-list .customer-link small {
+    display: none;
+  }
+  table.lead-record-table.fx-cards.phone-list .customer-link > div,
+  table.lead-record-table.fx-cards.phone-list .lead-moved {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    min-width: 0;
+  }
+  /* A long name keeps two lines rather than being cut short. */
+  table.lead-record-table.fx-cards.phone-list .customer-link b,
+  table.lead-record-table.fx-cards.phone-list .lead-moved b {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ink);
+    font-size: 15.5px;
+    line-height: 1.3;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  table.lead-record-table.fx-cards.phone-list .workspace-flags {
+    flex: 0 0 auto;
+    margin: 0;
+  }
+  table.lead-record-table.fx-cards.phone-list .lead-moved small,
+  table.lead-record-table.fx-cards.phone-list .lead-moved .badge {
+    flex: 0 0 auto;
+    font-size: 11.5px;
+  }
+  /* Second line: the number, then the lead's state. */
+  table.lead-record-table.fx-cards.phone-list .lead-phone-call {
+    display: inline-flex;
+    flex-direction: row;
+    gap: 0;
+  }
+  table.lead-record-table.fx-cards.phone-list .lead-phone-number {
+    color: var(--ink-2);
+    font-size: 13px;
+  }
+  table.lead-record-table.fx-cards.phone-list .call-button {
+    position: absolute;
+    top: calc(50% - 22px);
+    right: 12px;
+    z-index: 1;
+    justify-content: center;
+    width: 44px;
+    min-width: 0;
+    height: 44px;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 0;
+    box-shadow: var(--shadow-sm);
+  }
+  table.lead-record-table.fx-cards.phone-list .call-button svg {
+    width: 19px;
+    height: 19px;
+  }
+  table.lead-record-table.fx-cards.phone-list .badge,
+  table.lead-record-table.fx-cards.phone-list .temperature,
+  table.lead-record-table.fx-cards.phone-list .workspace-flag {
+    font-size: 11.5px;
+  }
+  table.lead-record-table.fx-cards.phone-list
+    :is(.lead-last-call, .lead-contact, .lead-followup) {
+    display: inline-flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 6px;
+  }
+  table.lead-record-table.fx-cards.phone-list
+    :is(.lead-last-call, .lead-contact, .lead-followup)
+    :is(small, b) {
+    color: var(--ink-3);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  table.lead-record-table.fx-cards.phone-list
+    .lead-contact
+    small:first-of-type {
+    color: var(--ink-2);
+    font-weight: 600;
+  }
+  table.lead-record-table.fx-cards.phone-list
+    td[data-field="next_followup_at"]::before {
+    display: inline;
+    content: "Follow-up";
+    max-width: none;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  /* The note's first line; the lead's page shows all of it. */
+  table.lead-record-table.fx-cards.phone-list td[data-field="note"] {
+    flex: 1 0 100%;
+    color: var(--ink-2);
+  }
+  table.lead-record-table.fx-cards.phone-list .lead-note-text {
+    max-width: 100%;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+  table.lead-record-table.fx-cards.phone-list .lead-note > small {
+    display: none;
+  }
+  table.lead-record-table.fx-cards.phone-list .protect-button {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  /* Nothing worth a place in a short row: the View details button (the row
+     opens the lead), "Called" next to the latest call, and empty values. */
+  table.lead-record-table.fx-cards.phone-list td[data-field="details"],
+  table.lead-record-table.fx-cards.phone-list
+    td[data-field="first_call"]:not(:has(.badge)),
+  table.lead-record-table.fx-cards.phone-list
+    td[data-field="first_call"]:has(.badge.completed),
+  table.lead-record-table.fx-cards.phone-list
+    td[data-field="last_call"]:has(> .lead-muted:only-child),
+  table.lead-record-table.fx-cards.phone-list
+    td[data-field="note"]:has(> .lead-muted:only-child),
+  table.lead-record-table.fx-cards.phone-list
+    td[data-field="temperature"]:has(> .temperature.none),
+  table.lead-record-table.fx-cards.phone-list
+    td[data-field="protection"]:has(> .muted:only-child),
+  table.lead-record-table.fx-cards.phone-list
+    td[data-field="next_followup_at"]:not(:has(.lead-followup)) {
+    display: none;
+  }
+}
+
 /* ------------------------------------- dialogs as sheets from the bottom */
 @media (max-width: 640px) {
   body dialog[open] {

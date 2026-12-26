@@ -6,6 +6,7 @@ import { api, date } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import MobileFilters from "../common/MobileFilters";
 import { invalidateWorkspace } from "../../lib/invalidateWorkspace";
+import { useSteadyRows } from "../../lib/useSteadyRows";
 import { useUrlFilters } from "../../lib/useUrlFilters";
 import { callOutcomes, followUpNotice } from "../../lib/calls";
 import { firstCallState } from "../../lib/firstCall";
@@ -80,6 +81,13 @@ export default function AgentLeadList({ importId }) {
     // pages then show the page those results are for.
     placeholderData: (previous) => previous,
   });
+  // On phones the list keeps its order while the agent calls, so saving a
+  // call no longer sends them back to the top (lib/useSteadyRows).
+  const steady = useSteadyRows(q.data?.data, params.toString());
+  const call = (lead) => {
+    steady.hold();
+    setDialLead(lead);
+  };
   const file = useQuery({
     queryKey: ["lead-import", user.id, user.role, importId],
     queryFn: ({ signal }) => api("/lead-imports/" + importId, { signal }),
@@ -215,9 +223,10 @@ export default function AgentLeadList({ importId }) {
             <div className="assigned-table">
               <Table
                 showSerial
+                listOnPhone
                 page={q.data.page ?? page}
                 count={q.data.count}
-                rows={q.data.data}
+                rows={steady.rows}
                 empty={
                   filters.length
                     ? "No leads match your search or filters. Reset filters to see every lead."
@@ -234,7 +243,7 @@ export default function AgentLeadList({ importId }) {
                   {
                     key: "phone",
                     label: "Phone",
-                    render: (r) => <LeadPhone lead={r} onCall={setDialLead} />,
+                    render: (r) => <LeadPhone lead={r} onCall={call} />,
                   },
                   {
                     key: "first_call",
@@ -282,6 +291,7 @@ export default function AgentLeadList({ importId }) {
           role={user.role}
           onClose={() => setDialLead(null)}
           onSaved={(result) => {
+            steady.remember(dialLead, result);
             setDialLead(null);
             invalidateWorkspace(qc);
             toast(followUpNotice(result, date) || "Call saved");
