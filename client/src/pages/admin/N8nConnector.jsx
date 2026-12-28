@@ -194,28 +194,37 @@ export default function N8nConnector() {
           <Workflow size={18} aria-hidden="true" /> Connect n8n
         </h2>
         <p>
-          n8n reads CRM reports through its MCP Client node (or MCP Client
-          Tool, for an AI Agent). It reads only the areas you switch on below,
-          acts as the administrator who created its key, and cannot change
-          anything. Customer names and phone numbers are never shared.
+          n8n reads CRM reports through its HTTP Request node (the API
+          address) or its MCP Client node (the MCP address; MCP Client Tool
+          for an AI Agent). It reads only the areas you switch on below, acts
+          as the administrator who created its key, and cannot change
+          anything. Customer names, phone numbers and payroll are never shared
+          through the API.
         </p>
-        <div className="n8n-address">
-          <span>MCP address</span>
-          <code>{d.server_url}</code>
-          <Button
-            variant="secondary"
-            onClick={() => copy(d.server_url, toast)}
-            aria-label="Copy the MCP address"
-          >
-            <Copy size={16} aria-hidden="true" /> Copy
-          </Button>
-        </div>
+        {[
+          ["API address", d.api_url],
+          ["MCP address", d.server_url],
+        ].map(([label, url]) => (
+          <div className="n8n-address" key={label}>
+            <span>{label}</span>
+            <code>{url}</code>
+            <Button
+              variant="secondary"
+              onClick={() => copy(url, toast)}
+              aria-label={`Copy the ${label}`}
+            >
+              <Copy size={16} aria-hidden="true" /> Copy
+            </Button>
+          </div>
+        ))}
         <ol>
           <li>Create an access key below and copy it (it is shown once).</li>
           <li>
-            In n8n, add an MCP Client node. Server Transport: HTTP Streamable;
-            MCP Endpoint URL: the address above; Authentication: Bearer, with
-            the key.
+            In n8n, either add an HTTP Request node (GET the API address
+            followed by a report, for example /agents; Authentication: Bearer,
+            with the key), or an MCP Client node (Server Transport: HTTP
+            Streamable; MCP Endpoint URL: the MCP address; Authentication:
+            Bearer, with the key).
           </li>
           <li>Switch n8n on and choose what it may read, then save.</li>
         </ol>
@@ -525,8 +534,8 @@ export default function N8nConnector() {
             </Button>
           </div>
           <p>
-            In n8n, open the MCP Client node's credential, choose Bearer and
-            paste this key. It expires {date(shown.expires_at)}.
+            In n8n, create a Bearer credential with this key and use it in the
+            HTTP Request or MCP Client node. It expires {date(shown.expires_at)}.
             {shown.rotated &&
               ` The old key keeps working until ${date(shown.old_key_until)} so you can update n8n.`}
           </p>

@@ -1,5 +1,6 @@
 // The n8n connector (update 113): a read-only MCP server at /api/n8n/mcp for
-// n8n's MCP Client and MCP Client Tool nodes. Separate from the Claude
+// n8n's MCP Client and MCP Client Tool nodes, and a read-only HTTPS API at
+// /api/n8n/v1 for its HTTP Request node (rest.js). Separate from the Claude
 // connector (/api/mcp): its own access keys, switches, rate limits and
 // activity log. Mounted by createApp only when N8N_ENABLED=true, before the
 // JSON parser and the CRM's own routes.
@@ -17,6 +18,7 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { ToolError, loggedArgs } from "../mcp/tools.js";
 import { MAX_RESULT_CHARS, withoutIds } from "../mcp/shape.js";
 import { N8N_TOOLS, PAYROLL_TOOL, areaOf, AREAS } from "./areas.js";
+import { API_PREFIX, n8nApi } from "./rest.js";
 
 export const N8N_INSTRUCTIONS = `HD Marketing CRM (real estate, Pakistan). Read-only reports for n8n workflows, chosen by a CRM administrator.
 - Every date and time is Pakistan time (PKT, UTC+5). Periods are named (today, yesterday, last_week, …) or from/to dates (YYYY-MM-DD, both inclusive).
@@ -310,6 +312,15 @@ export function n8nConnector(db, { config, limits }) {
       next(error);
     }
   };
+
+  // The HTTPS API: GET only, the same key check and limits; never payroll.
+  router.use(
+    API_PREFIX,
+    limits.n8nAuth,
+    keyCheck,
+    limits.n8nCalls,
+    n8nApi(db, { config, logActivity }),
+  );
 
   router.all(
     "/api/n8n/mcp",

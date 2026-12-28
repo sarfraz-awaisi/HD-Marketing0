@@ -92,6 +92,7 @@ export function n8nAdminRouter(db, options = {}) {
     res.set("Cache-Control", "no-store").json({
       server_enabled: Boolean(c.enabled),
       server_url: c.enabled ? c.resource : null,
+      api_url: c.enabled ? c.publicUrl + "/api/n8n/v1" : null,
       catalog: areaCatalog(),
       ...(overview ?? {}),
     });

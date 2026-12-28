@@ -92,6 +92,7 @@ beforeEach(() => {
   state = {
     server_enabled: true,
     server_url: "http://localhost:3001/api/n8n/mcp",
+    api_url: "http://localhost:3001/api/n8n/v1",
     catalog,
     enabled: false,
     areas: [],
@@ -152,6 +153,13 @@ describe("Claude connector → n8n tab", () => {
     ).toBeInTheDocument();
     expect(
       await screen.findByText("http://localhost:3001/api/n8n/mcp"),
+    ).toBeInTheDocument();
+    // The HTTPS API address for n8n's HTTP Request node, beside it.
+    expect(
+      screen.getByText("http://localhost:3001/api/n8n/v1"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Copy the API address" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "n8n" })).toHaveAttribute(
       "aria-selected",

@@ -1,6 +1,10 @@
 # n8n connector (update 113)
 
-n8n workflows can read CRM reports through a read-only MCP server at `/api/n8n/mcp`. Administrators control it in **Claude connector → n8n**:
+n8n workflows can read CRM reports in two ways, both read only:
+- the **HTTPS API** at `/api/n8n/v1` for the HTTP Request node, with paged record lists (see [N8N_API.md](N8N_API.md), the full API reference);
+- the **MCP server** at `/api/n8n/mcp` for the MCP Client and MCP Client Tool nodes.
+
+Administrators control both in **Claude connector → n8n**:
 
 - switch n8n on or off;
 - choose which areas it may read (all off at first);
@@ -14,7 +18,8 @@ The connector is **off** unless `N8N_ENABLED=true`. Switching it on in productio
 ## How it fits in the CRM
 
 ```
-n8n (MCP Client node or MCP Client Tool) ──HTTPS──> Nginx /api/ ──> CRM API (Express, PM2)
+n8n (HTTP Request, MCP Client or MCP Client Tool) ──HTTPS──> Nginx /api/ ──> CRM API (Express, PM2)
+                                                                   ├─ /api/n8n/v1/*      HTTPS API (GET only, paged lists)
                                                                    ├─ /api/n8n/mcp       MCP server (Streamable HTTP, stateless)
                                                                    └─ /api/admin/n8n/*   Claude connector → n8n tab
 ```
@@ -23,7 +28,8 @@ There is no new service, port, worker or Nginx change.
 
 - **Tools.** Each request gets a fresh, stateless MCP server that offers only the reports in the areas switched on.
 - **Identity.** The reports run as the administrator who created the access key (`p_actor`), so the database checks that person's access again.
-- **Which n8n node.** The **MCP Client** node runs a report as an ordinary workflow step, with no AI step, so no report data goes to an AI provider. The **MCP Client Tool** node lets an n8n AI Agent use the same reports.
+- **HTTPS API.** The same key check, switches, rate limits and activity log. Summaries are the same reports; record lists (calls, first calls, follow-ups, site visits, attendance) come from `public.n8n_records`, which reuses the Reports drill-down's record rules and returns only lead numbers, never customer names, phone numbers or notes. Payroll is never served by the API.
+- **Which n8n node.** The **HTTP Request** node with a Bearer Auth credential reads the API. The **MCP Client** node runs a report as an ordinary workflow step, with no AI step, so no report data goes to an AI provider. The **MCP Client Tool** node lets an n8n AI Agent use the same reports.
 
 ## Areas
 
@@ -70,7 +76,7 @@ Every report the Claude connector has must be placed in exactly one area. A test
 
 1. In the CRM, open **Claude connector → n8n**. Create an access key and copy it; it is shown once. You can restrict it to the n8n server's address.
 2. Switch n8n on, choose the areas it may read, and save. Payroll asks for your Accounts PIN.
-3. In n8n, add an **MCP Client** node:
+3. In n8n, either add an **HTTP Request** node (GET `https://hdmarketing.tech/api/n8n/v1/...`, Authentication: Bearer Auth; see [N8N_API.md](N8N_API.md) for endpoints and pagination), or an **MCP Client** node:
    - **Server Transport:** HTTP Streamable.
    - **MCP Endpoint URL:** the address on the tab (`https://hdmarketing.tech/api/n8n/mcp`).
    - **Authentication:** Bearer, with the key.
@@ -81,9 +87,9 @@ Every report the Claude connector has must be placed in exactly one area. A test
 
 1. Back up the local database (`pg_dump`), then apply `supabase/migrations/113_n8n_connector.sql` to **local** Supabase only.
 2. In the root `.env`, set `N8N_ENABLED=true` and `N8N_PUBLIC_URL=http://localhost:3001`, keeping `LOCAL_DEV_ONLY=true`. Start the app.
-3. Run n8n locally (for example in Docker) and point an MCP Client node at `http://host.docker.internal:3001/api/n8n/mcp`.
+3. Run n8n locally (for example in Docker) and point an HTTP Request node at `http://host.docker.internal:3001/api/n8n/v1/...` or an MCP Client node at `http://host.docker.internal:3001/api/n8n/mcp`. In Docker, page with "Update a Parameter in Each Request" (`page` = `{{ $response.body.pagination.next_page }}`): `next_url` uses `N8N_PUBLIC_URL`, which a container cannot reach as `localhost`.
 
-Focused tests: `npm test -w server -- n8n-connector-113` (in-memory database, synthetic data) and `npm test -w client -- n8n-connector`.
+Focused tests: `npm test -w server -- n8n-connector-113 n8n-api-113` (in-memory database, synthetic data) and `npm test -w client -- n8n-connector`.
 
 ## Release and rollback
 

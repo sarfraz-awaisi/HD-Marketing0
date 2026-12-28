@@ -333,6 +333,158 @@ begin
  return v;
 end $$;
 
+-- ------------------------------------------- the API's record lists
+-- A time as the n8n API gives it: ISO 8601 in Pakistan time.
+create or replace function crm_private.n8n_pk(p timestamptz) returns text
+language sql stable set search_path='' as $$
+ select to_char(p at time zone 'Asia/Karachi','YYYY-MM-DD"T"HH24:MI:SS"+05:00"')
+$$;
+-- An employee as the n8n API names them: no internal id.
+create or replace function crm_private.n8n_person(p_id uuid) returns jsonb
+language sql stable security definer set search_path='' as $$
+ select jsonb_build_object('name',p.name,'uid',p.uid,'role',p.role,'active',p.active and p.deleted_at is null)
+ from public.profiles p where p.id=p_id
+$$;
+
+-- One page of records for the n8n API (GET /api/n8n/v1/calls, first-calls,
+-- followups, site-visits and attendance), read as the administrator who
+-- created the key. Calls, first calls and follow-ups are the Reports
+-- drill-down's records (update 063), so they add up to the same totals.
+-- Only the fields below leave the CRM: never customer names, phone numbers,
+-- notes or other free text. At most 31 days and 200 records a page.
+create or replace function public.n8n_records(p_actor uuid,p_query jsonb) returns jsonb
+language plpgsql volatile security definer set search_path='' as $$
+declare q jsonb=coalesce(p_query,'{}'::jsonb);v_list text;v_status text;v_from timestamptz;v_to timestamptz;
+ v_uid integer;v_role text;v_who uuid;v_page integer;v_size integer;v_metric text;v_total bigint;v_rows jsonb;
+ v_lo integer;v_hi integer;
+begin
+ perform crm_private.n8n_admin(p_actor);
+ if jsonb_typeof(q)<>'object' or exists(select 1 from jsonb_object_keys(q) k
+   where k not in ('list','status','from','to','agent_uid','role','page','page_size')) then
+  raise exception 'Unknown record list option' using errcode='22023';end if;
+ begin
+  v_list=q->>'list';v_status=nullif(q->>'status','');v_from=(q->>'from')::timestamptz;v_to=(q->>'to')::timestamptz;
+  v_uid=(q->>'agent_uid')::integer;v_role=nullif(q->>'role','');
+  v_page=coalesce((q->>'page')::integer,1);v_size=coalesce((q->>'page_size')::integer,100);
+ exception when others then raise exception 'Choose a valid period, agent and page' using errcode='22023';
+ end;
+ if v_from is null or v_to is null or v_from>=v_to or v_to-v_from>interval '31 days'
+  or v_page not between 1 and 100000 or v_size not between 1 and 200
+  or (v_role is not null and v_role not in ('agent','staff','admin'))
+  or (v_status is not null and v_status !~ '^[a-z_-]{1,30}$') then
+  raise exception 'Choose a valid period, agent and page' using errcode='22023';end if;
+ v_metric=case v_list
+  when 'calls' then case coalesce(v_status,'all') when 'all' then 'calls' when 'answered' then 'answered'
+   when 'not_answered' then 'not_answered' end
+  when 'first_calls' then case coalesce(v_status,'all') when 'all' then 'first_calls' when 'on_time' then 'on_time'
+   when 'deadline_missed' then 'deadlines_missed' end
+  when 'followups' then case coalesce(v_status,'due') when 'due' then 'due' when 'overdue' then 'followups_overdue_now'
+   when 'created' then 'followups_created' when 'completed' then 'followups_completed' end
+  when 'site_visits' then case when v_status is null or v_status in ('scheduled','completed','cancelled','no-show')
+   then 'visits' end
+  when 'attendance' then 'attendance'
+ end;
+ if v_metric is null then raise exception 'Choose a valid list and status' using errcode='22023';end if;
+ if v_uid is not null then
+  select p.id into v_who from public.profiles p where p.uid=v_uid and (v_list='attendance' or p.role='agent');
+  if v_who is null then
+   raise exception 'No % has this CRM UID',case when v_list='attendance' then 'employee' else 'agent' end
+    using errcode='P0002';
+  end if;
+ end if;
+ v_lo=(v_page-1)*v_size;v_hi=v_page*v_size;
+
+ if v_metric in ('calls','answered','not_answered') then
+  -- Newest first. The agent is the one credited with the call, as in Reports.
+  with r as (select x.*,row_number() over(order by x.o_at desc nulls last,x.o_record) rn
+   from public.report_team_records(v_metric,v_who,v_from,v_to) x)
+  select (select count(*) from r),coalesce((select jsonb_agg(jsonb_build_object(
+    'id',c.id,'lead_no',public.format_lead_no(l.lead_no),'agent',crm_private.n8n_person(r.o_agent),
+    'started_at',crm_private.n8n_pk(c.started_at),'ended_at',crm_private.n8n_pk(c.ended_at),
+    'duration_seconds',c.duration_seconds,'status',c.status,'answered',c.status='completed','outcome',c.outcome,
+    'method',c.method,'outcome_missing',coalesce(c.missing_outcome,false)) order by r.rn)
+   from r join public.calls c on c.id=r.o_record left join public.leads l on l.id=r.o_lead
+   where r.rn>v_lo and r.rn<=v_hi),'[]'::jsonb) into v_total,v_rows;
+
+ elsif v_metric in ('first_calls','on_time','deadlines_missed') then
+  with r as (select x.*,row_number() over(order by x.o_at desc nulls last,x.o_record) rn
+   from public.report_team_records(v_metric,v_who,v_from,v_to) x)
+  select (select count(*) from r),coalesce((select jsonb_agg(jsonb_build_object(
+    'id',a.id,'lead_no',public.format_lead_no(l.lead_no),'agent',crm_private.n8n_person(a.agent_id),
+    'assigned_at',crm_private.n8n_pk(a.created_at),'call_due_at',crm_private.n8n_pk(a.call_due_at),
+    'first_call_at',crm_private.n8n_pk(a.first_call_at),
+    'minutes_to_first_call',case when a.first_call_at is not null
+     then round((extract(epoch from a.first_call_at-a.created_at)/60.0)::numeric,1) end,
+    'on_time',case when a.call_due_at is null then null
+     when a.first_call_at is not null and a.first_call_at<=a.call_due_at then true
+     when a.call_due_at<now() then false end) order by r.rn)
+   from r join public.assignments a on a.id=r.o_record left join public.leads l on l.id=r.o_lead
+   where r.rn>v_lo and r.rn<=v_hi),'[]'::jsonb) into v_total,v_rows;
+
+ elsif v_metric in ('due','followups_overdue_now','followups_created','followups_completed') then
+  -- Due: open follow-ups due in the period, earliest first, with the lead's
+  -- current agent. Overdue: open and past due now (live), most overdue first.
+  -- Created and completed: newest first, as Reports counts them.
+  with s as (
+   select f.id o_record,f.lead_id o_lead,l.assigned_agent o_agent,f.due_at o_at
+   from public.followups f join public.active_leads l on l.id=f.lead_id
+   where v_metric='due' and l.assigned_agent is not null and (v_who is null or l.assigned_agent=v_who)
+    and f.status='pending' and f.due_at>=v_from and f.due_at<v_to
+  ), x as (
+   select s.* from s
+   union all
+   select t.o_record,t.o_lead,t.o_agent,t.o_at
+   from (select v_metric m where v_metric<>'due') g
+   cross join lateral public.report_team_records(g.m,v_who,v_from,v_to) t
+  ), r as (select x.*,row_number() over(order by
+     case when v_metric in ('due','followups_overdue_now') then x.o_at end asc nulls last,
+     x.o_at desc nulls last,x.o_record) rn from x)
+  select (select count(*) from r),coalesce((select jsonb_agg(jsonb_build_object(
+    'id',f.id,'lead_no',public.format_lead_no(l.lead_no),'agent',crm_private.n8n_person(r.o_agent),
+    'due_at',crm_private.n8n_pk(f.due_at),'status',f.status,
+    'overdue_minutes',case when f.status='pending' and f.due_at<now()
+     then floor(extract(epoch from now()-f.due_at)/60)::integer end,
+    'created_at',crm_private.n8n_pk(f.created_at),'completed_at',crm_private.n8n_pk(f.completed_at)) order by r.rn)
+   from r join public.followups f on f.id=r.o_record left join public.leads l on l.id=r.o_lead
+   where r.rn>v_lo and r.rn<=v_hi),'[]'::jsonb) into v_total,v_rows;
+
+ elsif v_metric='visits' then
+  -- Visits scheduled in the period, in calendar order.
+  with r as (select v.*,row_number() over(order by v.scheduled_at,v.id) rn
+   from public.visits v join public.active_leads l on l.id=v.lead_id
+   where v.scheduled_at>=v_from and v.scheduled_at<v_to and (v_who is null or v.agent_id=v_who)
+    and (v_status is null or v.status=v_status))
+  select (select count(*) from r),coalesce((select jsonb_agg(jsonb_build_object(
+    'id',r.id,'lead_no',public.format_lead_no(l.lead_no),'agent',crm_private.n8n_person(r.agent_id),
+    'scheduled_at',crm_private.n8n_pk(r.scheduled_at),'status',r.status,
+    'property',case when pr.id is not null then jsonb_build_object('title',left(pr.title,80),
+     'location',left(pr.location,80),'city',left(pr.city,40)) end,
+    'created_at',crm_private.n8n_pk(r.created_at),'updated_at',crm_private.n8n_pk(r.updated_at)) order by r.rn)
+   from r left join public.leads l on l.id=r.lead_id left join public.properties pr on pr.id=r.property_id
+   where r.rn>v_lo and r.rn<=v_hi),'[]'::jsonb) into v_total,v_rows;
+
+ else
+  -- Each employee's day as the attendance register shows it (absent, leave,
+  -- day off and holidays included), newest day first, then by name.
+  with r as (select d.*,p.name,row_number() over(order by d.day desc,p.name,p.id) rn
+   from public.attendance_days((v_from at time zone 'Asia/Karachi')::date,
+     ((v_to-interval '1 microsecond') at time zone 'Asia/Karachi')::date,v_who,now()) d
+   join public.profiles p on p.id=d.user_id
+   where (d.eligible or d.record_id is not null) and (v_role is null or p.role=v_role)
+    and (v_status is null or d.state=v_status))
+  select (select count(*) from r),coalesce((select jsonb_agg(jsonb_build_object(
+    'employee',crm_private.n8n_person(r.user_id),'date',r.day,'state',r.state,'punctuality',r.punctuality,
+    'check_in_at',crm_private.n8n_pk(r.check_in_at),'check_out_at',crm_private.n8n_pk(r.check_out_at),
+    'late_minutes',r.late_minutes,'worked_minutes',r.worked_minutes,
+    'early_departure_minutes',r.early_departure_minutes,'overtime_minutes',r.overtime_minutes,
+    'shift_start',to_char(r.shift_start,'HH24:MI'),'shift_end',to_char(r.shift_end,'HH24:MI'),
+    'holiday',left(r.holiday,80),'leave_type',r.leave_type,'corrected',coalesce(r.corrected,false),
+    'correction_pending',coalesce(r.pending_correction,false)) order by r.rn)
+   from r where r.rn>v_lo and r.rn<=v_hi),'[]'::jsonb) into v_total,v_rows;
+ end if;
+ return jsonb_build_object('total',v_total,'rows',v_rows);
+end $$;
+
 -- ------------------------- disabled or re-roled administrators' keys stop
 create or replace function crm_private.n8n_account_changed() returns trigger
 language plpgsql security definer set search_path='' as $$

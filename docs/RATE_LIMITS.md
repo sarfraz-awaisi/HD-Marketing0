@@ -40,7 +40,7 @@ Now:
 | `mcpRegister`     | client IP       | 20 / 60 min   | Claude connector client registrations (update 106) | `RATE_LIMIT_MCP_REGISTER_PER_HOUR` |
 | `mcpCalls`        | connected person | 60 / 1 min   | Claude connector MCP requests with an accepted token; one question can call several reports (update 106) | `RATE_LIMIT_MCP_CALLS_PER_MIN` |
 | `n8nAuth`         | client IP       | 30 / 15 min   | n8n connector requests whose access key was refused (update 113); accepted keys leave the address alone | `RATE_LIMIT_N8N_REFUSED_PER_15_MIN` |
-| `n8nCalls`        | n8n access key  | 60 / 1 min    | n8n connector MCP requests with an accepted key (update 113) | `RATE_LIMIT_N8N_CALLS_PER_MIN` |
+| `n8nCalls`        | n8n access key  | 60 / 1 min    | n8n connector requests with an accepted key, MCP and HTTPS API together (update 113) | `RATE_LIMIT_N8N_CALLS_PER_MIN` |
 | `n8nPayroll`      | n8n access key  | 20 / 60 min   | n8n payroll report requests, on top of `n8nCalls` (update 113) | `RATE_LIMIT_N8N_PAYROLL_PER_HOUR` |
 
 Searches count only against `perUser`: lead and property search use trigram indexes (update 027, see `PERFORMANCE.md`) and the browser waits for typing to pause.

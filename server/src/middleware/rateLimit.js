@@ -158,7 +158,8 @@ export const rateLimitPolicies = {
     message: "Too many Claude report requests. Wait a minute.",
   },
   // n8n connector (update 113): requests with a refused key, per address;
-  // each accepted key's MCP requests; and payroll reports per key.
+  // each accepted key's requests (MCP and HTTPS API together); and payroll
+  // reports per key.
   n8nAuth: {
     per: "ip",
     minutes: 15,
