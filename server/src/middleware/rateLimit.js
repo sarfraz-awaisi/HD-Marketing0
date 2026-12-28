@@ -8,7 +8,8 @@ import { rateLimit } from "express-rate-limit";
 //   office IP each have their own allowance.
 // - "invitee": per invited user whose invitation session Supabase verified.
 // - "integration": per Google Sheets integration key the database accepted
-//   (update 056), so the Apps Script's allowance is its own.
+//   (update 056), so the Apps Script's allowance is its own; likewise per
+//   n8n access key (update 113).
 // - "ip": per client address (req.ip, derived through TRUST_PROXY; IPv6 is
 //   grouped by /56), for requests made before anyone has proved who they are.
 // docs/RATE_LIMITS.md records the measured workload behind each default.
@@ -156,6 +157,31 @@ export const rateLimitPolicies = {
     env: "RATE_LIMIT_MCP_CALLS_PER_MIN",
     message: "Too many Claude report requests. Wait a minute.",
   },
+  // n8n connector (update 113): requests with a refused key, per address;
+  // each accepted key's requests (MCP and HTTPS API together); and payroll
+  // reports per key.
+  n8nAuth: {
+    per: "ip",
+    minutes: 15,
+    limit: 30,
+    env: "RATE_LIMIT_N8N_REFUSED_PER_15_MIN",
+    message:
+      "Too many requests with an invalid n8n access key. Wait 15 minutes and try again.",
+  },
+  n8nCalls: {
+    per: "integration",
+    minutes: 1,
+    limit: 60,
+    env: "RATE_LIMIT_N8N_CALLS_PER_MIN",
+    message: "Too many n8n report requests. Wait a minute.",
+  },
+  n8nPayroll: {
+    per: "integration",
+    minutes: 60,
+    limit: 20,
+    env: "RATE_LIMIT_N8N_PAYROLL_PER_HOUR",
+    message: "Too many n8n payroll requests. Wait an hour.",
+  },
 };
 // Limits from the environment (unset or empty means the default), then any
 // overrides (tests use small ones). Rate limiting cannot be switched off:
@@ -215,6 +241,11 @@ const options = {
   sheetsSyncAuth: {
     skipSuccessfulRequests: true,
     requestWasSuccessful: (req) => Boolean(req.sheetsKey),
+  },
+  // Only refused n8n keys count against the address.
+  n8nAuth: {
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (req) => Boolean(req.n8n),
   },
 };
 // Diagnostics: every refusal is one structured line (event "rate_limited"),

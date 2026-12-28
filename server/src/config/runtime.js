@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import { rateLimitSettings } from "../middleware/rateLimit.js";
 import { mcpConfig, mcpLocalProblems } from "../mcp/config.js";
+import { n8nConfig, n8nLocalProblems } from "../n8n/config.js";
 export function trustProxy(value = "loopback") {
   if (value === "false") return false;
   const entries = value.split(",").map((item) => item.trim());
@@ -65,6 +66,8 @@ export function localOnlyProblems(env = process.env) {
     problems.push(meta.join(", ") + " must be empty (Meta is a live service)");
   // The Claude connector (106) may only describe a local address here.
   problems.push(...mcpLocalProblems(env));
+  // So may the n8n connector (113).
+  problems.push(...n8nLocalProblems(env));
   return problems;
 }
 export function validateRuntime(env = process.env) {
@@ -73,6 +76,8 @@ export function validateRuntime(env = process.env) {
   rateLimitSettings(env);
   // Throws for an unusable MCP_* setting when the Claude connector is on.
   mcpConfig(env);
+  // Throws for an unusable N8N_* setting when the n8n connector is on.
+  n8nConfig(env);
   const port = Number(env.PORT || 3001),
     interval = Number(env.JOB_INTERVAL_SECONDS || 60);
   if (!Number.isInteger(port) || port < 1 || port > 65535)

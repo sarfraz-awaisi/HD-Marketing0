@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, PlugZap, Unplug } from "lucide-react";
+import { Bot, PlugZap, Unplug, Workflow } from "lucide-react";
 import { api, date } from "../../lib/api";
 import {
   Button,
@@ -10,9 +11,12 @@ import {
   Table,
   useToast,
 } from "../../components/common/UI";
+import N8nConnector from "./N8nConnector";
+import "../../styles/connectors.css";
 
 // Administration → Claude connector (update 106): connecting Claude.ai,
-// who has connected, what Claude asked, and Disconnect.
+// who has connected, what Claude asked, and Disconnect. Its n8n tab (update
+// 113) is a separate connector with its own keys and switches.
 const events = {
   connected: "Connected",
   disconnected: "Disconnected",
@@ -32,7 +36,51 @@ export const argsText = (args) =>
         .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`)
         .join(" · ")
     : "—";
+const TABS = [
+  ["claude", "Claude", Bot],
+  ["n8n", "n8n", Workflow],
+];
 export default function ClaudeConnector() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "n8n" ? "n8n" : "claude";
+  return (
+    <>
+      <div className="connector-tabs" role="tablist" aria-label="Connectors">
+        {TABS.map(([key, label, Icon]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            className={tab === key ? "active" : ""}
+            onClick={() => setParams(key === "n8n" ? { tab: "n8n" } : {})}
+          >
+            <Icon size={16} aria-hidden="true" />
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "n8n" ? (
+        <>
+          <div className="page-heading">
+            <div>
+              <span className="eyebrow">CRM REPORTS FOR N8N WORKFLOWS</span>
+              <h1>n8n connector</h1>
+              <p>
+                n8n reads the CRM reports you allow, read-only. It is separate
+                from the Claude connector: its own key, switches and activity.
+              </p>
+            </div>
+          </div>
+          <N8nConnector />
+        </>
+      ) : (
+        <ClaudeTab />
+      )}
+    </>
+  );
+}
+function ClaudeTab() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const [ending, setEnding] = useState(null);

@@ -84,6 +84,7 @@ import {
 } from "./attendance.routes.js";
 import { payrollAdminRouter, payrollSelfRouter } from "./payroll.routes.js";
 import { claudeAdminRouter } from "./claude.routes.js";
+import { n8nAdminRouter } from "./n8n.routes.js";
 import { employeesAdminRouter } from "./employees.routes.js";
 import { shiftsAdminRouter } from "./shifts.routes.js";
 import { tasksRouter, tasksAdminRouter } from "./tasks.routes.js";
@@ -165,6 +166,8 @@ export function crmRouter(db, options = {}) {
   router.use("/admin/attendance/payroll", adminOnly, payrollAdminRouter(db));
   // Administration → Claude connector (update 106).
   router.use("/admin/claude", adminOnly, claudeAdminRouter(db, options));
+  // Its n8n tab (update 113), separate from the Claude connector.
+  router.use("/admin/n8n", adminOnly, n8nAdminRouter(db, options));
   router.use("/attendance", attendanceRouter(db));
   router.use("/admin/attendance/shifts", adminOnly, shiftsAdminRouter(db));
   router.use("/admin/attendance", adminOnly, attendanceAdminRouter(db));
