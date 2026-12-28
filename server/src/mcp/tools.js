@@ -1482,15 +1482,6 @@ export const TOOLS = [
           p_page_size: args.runs ?? 5,
         }),
       ]);
-      const nameOf = new Map(
-        (settings?.agents ?? []).map((a) => [a.id, text(a.name, 60)]),
-      );
-      const names = (ids) =>
-        (ids ?? []).map((id) =>
-          typeof id === "object"
-            ? text(id.name, 60)
-            : (nameOf.get(id) ?? "Former agent"),
-        );
       const {
         agents,
         receivers,
@@ -1499,6 +1490,34 @@ export const TOOLS = [
         updated_at,
         ...rules
       } = settings ?? {};
+      // Receivers and excluded agents are saved as { agent_id } (updates 099
+      // and 102). Name them from the active agents the settings list, then
+      // from every agent, so a disabled one keeps their name.
+      const nameOf = new Map(
+        (agents ?? []).map((a) => [a.id, text(a.name, 60)]),
+      );
+      const idOf = (x) =>
+        x && typeof x === "object" ? (x.agent_id ?? x.id ?? null) : x;
+      const chosen = [...(receivers ?? []), ...(excluded_agents ?? [])].map(
+        idOf,
+      );
+      if (chosen.some((id) => id && !nameOf.has(id))) {
+        const { agents: everyone = [] } = (await agentList(ctx)) ?? {};
+        for (const a of everyone)
+          if (!nameOf.has(a.id))
+            nameOf.set(
+              a.id,
+              text(a.name, 60) + (a.active ? "" : " (disabled)"),
+            );
+      }
+      const names = (list) =>
+        (list ?? []).map(
+          (x) =>
+            nameOf.get(idOf(x)) ??
+            (x && typeof x === "object" && x.name
+              ? text(x.name, 60)
+              : "Former agent"),
+        );
       return report({
         title: "Auto Shuffle status",
         data: {
