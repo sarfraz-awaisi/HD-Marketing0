@@ -19,6 +19,8 @@ import { trustProxy } from "./config/runtime.js";
 import { healthRouter } from "./routes/health.routes.js";
 import { claudeConnector } from "./mcp/index.js";
 import { mcpConfig } from "./mcp/config.js";
+import { n8nConnector } from "./n8n/index.js";
+import { n8nConfig } from "./n8n/config.js";
 export function createApp(db, options = {}) {
   const app = express();
   // Production reads the RATE_LIMIT_* settings (docs/RATE_LIMITS.md);
@@ -107,6 +109,13 @@ export function createApp(db, options = {}) {
     limits,
   });
   if (claude) app.use(claude);
+  // The n8n connector (113): off unless N8N_ENABLED=true. Separate from the
+  // Claude connector: its own access keys, switches and activity log.
+  const n8n = n8nConnector(db, {
+    config: options.n8n ?? n8nConfig(process.env),
+    limits,
+  });
+  if (n8n) app.use(n8n);
   // Update 087: room for up to 20,000 selected lead IDs.
   app.use(express.json({ limit: "1mb" }));
   app.use("/api/auth", limits.public, authRouter(db, options));

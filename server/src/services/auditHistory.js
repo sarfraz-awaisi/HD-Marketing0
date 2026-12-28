@@ -2127,6 +2127,44 @@ add(
   (c) =>
     `Disconnected ${c.self ? "their own" : whose(c)} Claude connection${c.m.client ? ` (${c.m.client})` : ""}; it must be approved again to reconnect.`,
 );
+// n8n connector (update 113): Claude connector → n8n tab.
+const n8nAreas = (areas) =>
+  Array.isArray(areas) && areas.length ? areas.map(words).join(", ") : "nothing";
+add(
+  "n8n_settings_changed",
+  "n8n_connector",
+  "security",
+  "security",
+  "Changed n8n access",
+  (c) =>
+    `Set n8n access ${c.m.after?.enabled ? "on" : "off"}; n8n may read: ${n8nAreas(c.m.after?.areas)}${c.m.after?.payroll_employees ? " (payroll with each employee's figures)" : ""}. Read-only.`,
+);
+add(
+  "n8n_key_created",
+  "n8n_connector",
+  "security",
+  "security",
+  "Created an n8n access key",
+  (c) =>
+    `Created the n8n access key "${c.m.label || "n8n"}", valid ${c.m.days ?? "?"} days${c.m.addresses ? ", limited to set addresses" : ""}.`,
+);
+add(
+  "n8n_key_rotated",
+  "n8n_connector",
+  "security",
+  "security",
+  "Rotated an n8n access key",
+  (c) =>
+    `Replaced the n8n access key "${c.m.label || "n8n"}"; the old key stops within 24 hours.`,
+);
+add(
+  "n8n_key_revoked",
+  "n8n_connector",
+  "security",
+  "security",
+  "Revoked an n8n access key",
+  (c) => `Revoked the n8n access key "${c.m.label || "n8n"}" at once.`,
+);
 add(
   "auth.mfa_verified",
   "profiles",
