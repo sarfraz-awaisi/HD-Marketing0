@@ -13,6 +13,7 @@ import {
   Table,
 } from "../common/UI";
 import "../../styles/reports.css";
+import { activeOnly } from "../../lib/activeAccounts";
 // Team performance (update 063): every agent's numbers for a period, one
 // agent's day by day with their assignment history, and the records behind
 // any number. The database counts every number from the same records it
@@ -265,7 +266,6 @@ function Overview({ rows, total, totalName, sort, onSort, onOpen, onAgent }) {
             onClick={() => onAgent(r.agent_id)}
           >
             <b>{r.name}</b>
-            {!r.active && <small> (inactive)</small>}
           </button>
         )}
       </th>
@@ -404,7 +404,8 @@ export default function TeamPerformance({
     queryFn: ({ signal }) => api("/reports/team?" + params, { signal }),
   });
   const openRecords = (metric, id, name) => setOpen({ metric, id, name });
-  const agents = Array.isArray(q.data?.agents) ? q.data.agents : [];
+  // Update 114: active agents only; the all-agents total stays the CRM's.
+  const agents = activeOnly(q.data?.agents);
   const words = search.trim().toLowerCase();
   // The filters choose rows; the database counted every number.
   const shown = agents.filter(
@@ -481,7 +482,6 @@ export default function TeamPerformance({
           {agents.map((a) => (
             <option key={a.agent_id} value={a.agent_id}>
               {a.name}
-              {a.active ? "" : " (inactive)"}
             </option>
           ))}
         </select>

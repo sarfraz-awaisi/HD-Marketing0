@@ -53,11 +53,11 @@ describe("Auto Shuffle report: receivers and excluded agents", () => {
       expect(typeof name).toBe("string");
   });
 
-  it("keeps a disabled agent's name and marks an agent who no longer exists", async () => {
+  it("leaves out disabled agents and agents who no longer exist (update 114)", async () => {
     await save([{ agent_id: ali }, { agent_id: unknown }], [{ agent_id: gone }]);
     const out = await report();
-    expect(out.data.receivers).toEqual(["Ali Agent", "Former agent"]);
-    expect(out.data.excluded_agents).toEqual(["Left Agent (disabled)"]);
+    expect(out.data.receivers).toEqual(["Ali Agent"]);
+    expect(out.data.excluded_agents).toEqual([]);
   });
 
   it("shows empty lists when nobody is chosen", async () => {

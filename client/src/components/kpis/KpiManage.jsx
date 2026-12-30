@@ -14,6 +14,7 @@ import {
 } from "../../lib/kpiRules";
 import { Button, ErrorBox, Loader, Modal, useToast } from "../common/UI";
 import "../../styles/kpis.css";
+import { activeOnly } from "../../lib/activeAccounts";
 // Administrators' KPI list (update 070). Wording and order change at once;
 // rules (frequency, answer type, target, on/off and agents) change from the
 // next period, so earlier results keep the rules they were measured by. A
@@ -434,7 +435,6 @@ function KpiForm({ kpi, list, agents, onClose, onSaved }) {
                       />
                       <span>
                         {a.name}
-                        {!a.active && " (disabled)"}
                       </span>
                     </label>
                   ))}
@@ -497,9 +497,7 @@ export default function KpiManage() {
     queryKey: ["users"],
     queryFn: ({ signal }) => api("/users", { signal }),
   });
-  const agents = (Array.isArray(users.data) ? users.data : []).filter(
-    (u) => u.role === "agent",
-  );
+  const agents = activeOnly(users.data).filter((u) => u.role === "agent");
   const agentName = new Map(agents.map((a) => [a.id, a.name]));
   const all = q.data?.kpis || [];
   const kpis = all.filter((k) => !!k.archived_at === showArchived);

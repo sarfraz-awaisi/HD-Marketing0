@@ -168,10 +168,11 @@ The company-wide summary. Area: business. Parameters: `period` or `from`/`to` (d
 
 **`GET /agents`**: every agent's numbers, as the CRM's Team performance report shows them, plus an all-agents total. Area: agents.
 
+Disabled accounts are never listed: they show only on the CRM's Accounts page. The all-agents total still counts all the work done in the period. Call records keep the name of the agent who made each call.
+
 | Parameter | Values |
 |---|---|
 | `period` / `from` / `to` | Default `this_month` |
-| `include_inactive` | `true` or `false` (default false) |
 | `sort_by` | The order of the agents (default calls, highest first) |
 
 Each agent in `data.agents`:
@@ -304,7 +305,7 @@ One record per call, newest first. They are the same calls the CRM's Reports cou
 
 ### 6.7 Attendance records
 
-**`GET /attendance` (paged).** Each employee's day, as the CRM's attendance register shows it, newest day first. Area: attendance.
+**`GET /attendance` (paged).** Each employee's day, as the CRM's attendance register shows it, newest day first. Active accounts only. Area: attendance.
 
 | Parameter | Values |
 |---|---|

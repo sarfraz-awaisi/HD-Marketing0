@@ -387,8 +387,10 @@ describe("Employee management", () => {
       expect(last).toContain("role=staff");
       expect(last).toContain(`department=${MEDIA}`);
       expect(last).toContain("tasks=incomplete");
-      expect(last).toContain("account=active");
+      expect(last).not.toContain("account=");
     });
+    // Update 114: the server lists active accounts only.
+    expect(screen.queryByRole("combobox", { name: "Account status" })).toBeNull();
   });
   it("changes an employee's department and links to Shift management", async () => {
     routes["/admin/employees/"] = (path, options) =>

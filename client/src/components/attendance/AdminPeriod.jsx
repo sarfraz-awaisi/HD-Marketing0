@@ -76,8 +76,7 @@ function Bars({ title, rows, max, unit = "" }) {
 export default function AdminPeriod({ mode, openEmployee }) {
   const [anchor, setAnchor] = useState(todayPk()),
     [search, setSearch] = useState(""),
-    [role, setRole] = useState(""),
-    [account, setAccount] = useState("");
+    [role, setRole] = useState("");
   const term = useDebouncedValue(search.trim());
   const start = mode === "weekly" ? startOfWeek(anchor) : startOfMonth(anchor);
   const key =
@@ -86,7 +85,6 @@ export default function AdminPeriod({ mode, openEmployee }) {
     ...key,
     ...(term ? { search: term } : {}),
     ...(role ? { role } : {}),
-    ...(account ? { account } : {}),
   };
   const q = useQuery({
     queryKey: ["attendance-admin", mode, filters],
@@ -165,15 +163,6 @@ export default function AdminPeriod({ mode, openEmployee }) {
           <option value="agent">Agents</option>
           <option value="staff">Staff</option>
           <option value="admin">Admins</option>
-        </select>
-        <select
-          aria-label="Account status"
-          value={account}
-          onChange={(e) => setAccount(e.target.value)}
-        >
-          <option value="">Active and inactive</option>
-          <option value="active">Active accounts</option>
-          <option value="inactive">Inactive accounts</option>
         </select>
       </div>
       <ErrorBox error={q.error} />

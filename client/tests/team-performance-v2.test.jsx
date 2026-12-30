@@ -88,7 +88,6 @@ beforeEach(() => {
       incomplete_days: 1,
     }),
     agentRow(omar, "Omar Agent", [1, 1, 0, 0, 5, 7, 0], {
-      active: false,
       attendance_tracked: false,
     }),
     agentRow(sara, "Sara Agent", [30, 25, 5, 1, 12, 4, 960]),
@@ -194,19 +193,36 @@ describe("Team performance (update 071)", () => {
       "2",
       "7h 45m1 day without checkout",
     ]);
-    // An inactive agent keeps their history; no tracked attendance shows "—".
-    expect(row("Omar Agent")).toHaveTextContent("(inactive)");
+    // No tracked attendance shows "—".
     expect(
       within(row("Omar Agent")).getAllByRole("cell").at(-1),
     ).toHaveTextContent("—");
     expect(row("All agents")).toHaveTextContent("23h 45m");
   });
 
+  it("leaves a disabled agent out of the rows and the agent filter; the all-agents total stays the CRM's (update 114)", async () => {
+    team.agents.push(
+      agentRow("a7100000-0000-4000-8000-000000000005", "Zed Old", [2, 2, 0, 0, 3, 0, 0], {
+        active: false,
+      }),
+    );
+    open(url);
+    expect(await names()).toEqual([
+      "Ali Agent",
+      "Omar Agent",
+      "Sara Agent",
+      "All agents",
+    ]);
+    expect(screen.queryByText(/Zed Old/)).toBeNull();
+    const total = screen.getByRole("rowheader", { name: /All agents/ }).parentElement;
+    expect(total).toHaveTextContent("57");
+  });
+
   it("sorts by leads, calls and follow-ups, and searches agent names", async () => {
     open(url);
     expect(await names()).toEqual([
       "Ali Agent",
-      "Omar Agent (inactive)",
+      "Omar Agent",
       "Sara Agent",
       "All agents",
     ]);
@@ -216,7 +232,7 @@ describe("Team performance (update 071)", () => {
     expect(await names()).toEqual([
       "Ali Agent",
       "Sara Agent",
-      "Omar Agent (inactive)",
+      "Omar Agent",
       "All agents",
     ]);
     expect(
@@ -225,13 +241,13 @@ describe("Team performance (update 071)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Sort by Total calls" }),
     );
-    expect((await names())[0]).toBe("Omar Agent (inactive)");
+    expect((await names())[0]).toBe("Omar Agent");
     fireEvent.click(
       screen.getByRole("button", { name: "Sort by Leads received" }),
     );
     expect((await names())[0]).toBe("Sara Agent");
     fireEvent.click(screen.getByRole("button", { name: "Sort by Follow-ups" }));
-    expect((await names())[0]).toBe("Omar Agent (inactive)");
+    expect((await names())[0]).toBe("Omar Agent");
     fireEvent.change(screen.getByLabelText("Search agents"), {
       target: { value: "SAR" },
     });

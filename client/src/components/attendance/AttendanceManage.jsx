@@ -27,6 +27,7 @@ import {
 } from "../../lib/calendar";
 import { Button, ErrorBox, Loader, Modal, Table, useToast } from "../common/UI";
 import { StateBadge } from "./Badges";
+import { activeOnly } from "../../lib/activeAccounts";
 // Administrators enter or correct another employee's attendance for earlier
 // days (update 042): one day, or up to 31 at once. The server decides every
 // date; a preview is shown and confirmed before anything is saved.
@@ -741,7 +742,7 @@ function EmployeePicker({ value, onChange }) {
     queryKey: ["attendance-admin", "employees"],
     queryFn: ({ signal }) => api("/admin/attendance/employees", { signal }),
   });
-  const list = Array.isArray(people.data) ? people.data : [];
+  const list = activeOnly(people.data);
   const t = term.trim().toLowerCase();
   const shown = list.filter(
     (p) =>
@@ -772,7 +773,6 @@ function EmployeePicker({ value, onChange }) {
               {p.name}
               {p.uid ? ` · UID ${p.uid}` : ""}
               {p.role === "admin" ? " · Admin" : ""}
-              {p.active ? "" : " (inactive)"}
               {p.id === user?.id ? " (you)" : ""}
             </option>
           ))}

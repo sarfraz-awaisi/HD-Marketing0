@@ -479,7 +479,7 @@ describe("Shift management", () => {
       ).toHaveLength(1),
     );
   });
-  it("searches employees and filters by role, department, source and account", async () => {
+  it("searches employees and filters by role, department and source; active accounts only (update 114)", async () => {
     await shiftsTab("individual");
     const table = await screen.findByRole("table");
     expect(within(table).getAllByRole("row")[1]).toHaveTextContent(
@@ -515,11 +515,13 @@ describe("Shift management", () => {
             q.get("role") === "staff" &&
             q.get("department") === MEDIA &&
             q.get("source") === "individual" &&
-            q.get("account") === "active"
+            !q.has("account")
           );
         }),
       ).toBe(true),
     );
+    // The server lists active accounts only: no account filter to choose.
+    expect(screen.queryByRole("combobox", { name: "Account status" })).toBeNull();
   });
   it("edits an employee's individual timing and removes the override", async () => {
     await shiftsTab("individual");

@@ -24,7 +24,8 @@ export function employeesAdminRouter(db) {
     const { page, limit, ...filters } = employeesQuery.parse(req.query);
     res.json(
       await admin(req, "employees_page", {
-        p_filters: filters,
+        // Update 114: disabled accounts show only on the Accounts page.
+        p_filters: { ...filters, account: "active" },
         p_page: page,
         p_limit: limit,
       }),

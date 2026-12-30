@@ -13,14 +13,11 @@ import { dayLabel, startOfMonth, todayPk } from "../../lib/calendar";
 import { Button, ErrorBox, Loader, Table } from "../common/UI";
 import { PunctualityBadge, RequestBadge, StateBadge } from "./Badges";
 import { ManageDayDialog } from "./AttendanceManage";
-// One employee's attendance over a date range. Update 089: Active
-// employees and Inactive employees (disabled accounts, kept with their
-// attendance history until their final salary is settled) are separate
-// tabs; deleted accounts are never listed.
-const groups = [
-  ["active", "Active employees"],
-  ["inactive", "Inactive employees"],
-];
+import { activeOnly } from "../../lib/activeAccounts";
+// One employee's attendance over a date range. Update 114: active employees
+// only; a disabled account shows only on the Accounts page (it replaces the
+// Inactive employees tab of update 089). Deleted accounts are never listed.
+const groups = [["active", "Active employees"]];
 export default function AdminEmployee({ userId, onSelect }) {
   const today = todayPk();
   const [from, setFrom] = useState(startOfMonth(today)),
@@ -31,11 +28,9 @@ export default function AdminEmployee({ userId, onSelect }) {
     queryKey: ["attendance-admin", "employees"],
     queryFn: ({ signal }) => api("/admin/attendance/employees", { signal }),
   });
-  const list = Array.isArray(people.data) ? people.data : [];
+  const list = activeOnly(people.data);
   const inGroup = (key) => list.filter((p) => p.active === (key === "active"));
-  // The tab chosen, or else the one of the employee in the address.
-  const current = list.find((p) => p.id === userId);
-  const group = picked || (current && !current.active ? "inactive" : "active");
+  const group = picked || "active";
   const shown = inGroup(group);
   const chosen = shown.some((p) => p.id === userId) ? userId : null;
   const first = shown[0]?.id;
@@ -76,18 +71,9 @@ export default function AdminEmployee({ userId, onSelect }) {
           </button>
         ))}
       </div>
-      {group === "inactive" && (
-        <p className="field-hint">
-          Disabled accounts, with their attendance history kept for the final
-          salary. Deleting an account removes the employee from Attendance
-          Management.
-        </p>
-      )}
       {people.data && !shown.length && (
         <div className="empty">
-          {group === "inactive"
-            ? "No inactive employees. When an employee leaves, disable their account in Accounts to review their attendance here."
-            : "No active employees with attendance yet."}
+          No active employees with attendance yet.
         </div>
       )}
       <div className="toolbar">

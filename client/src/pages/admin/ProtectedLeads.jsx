@@ -30,6 +30,7 @@ import {
   ReasonDialog,
 } from "../../components/leads/Protection";
 import { DncCustody } from "../../components/leads/DncCustody";
+import { activeOnly } from "../../lib/activeAccounts";
 // Update 095: administrators' view of protected leads. Agents protect their
 // own leads after a qualifying conversation, with no limit on how many;
 // here administrators see each agent's protected leads, the ones inactive
@@ -128,7 +129,8 @@ export default function ProtectedLeads() {
 function Overview({ query, onAgent }) {
   if (query.error) return <ErrorBox error={query.error} />;
   if (query.isPending) return <Loader variant="cards" />;
-  const { totals, agents } = query.data;
+  const { totals } = query.data;
+  const agents = activeOnly(query.data.agents);
   const count = (agent, key, state) =>
     agent[key] > 0 ? (
       <button
@@ -183,7 +185,6 @@ function Overview({ query, onAgent }) {
                 render: (a) => (
                   <span>
                     <b>{a.name}</b>
-                    {!a.active && <small> · inactive</small>}
                   </span>
                 ),
               },
@@ -255,7 +256,7 @@ function ProtectionList({ f, change, overview }) {
     queryFn: ({ signal }) => api("/protections?" + params, { signal }),
     placeholderData: (previous) => previous,
   });
-  const agents = overview.data?.agents || [];
+  const agents = activeOnly(overview.data?.agents);
   const agentName = agents.find((a) => a.agent_id === f.agent)?.name;
   const chips = [
     ...(f.q ? [[`Search: ${f.q}`, () => set({ q: null })]] : []),

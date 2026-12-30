@@ -68,7 +68,8 @@ export function shiftsAdminRouter(db) {
     const { page, limit, ...filters } = shiftEmployeesQuery.parse(req.query);
     res.json(
       await admin(req, "shift_employees_page", {
-        p_filters: filters,
+        // Update 114: disabled accounts show only on the Accounts page.
+        p_filters: { ...filters, account: "active" },
         p_page: page,
         p_limit: limit,
       }),

@@ -18,6 +18,7 @@ import {
   Table,
   useToast,
 } from "../../components/common/UI";
+import { activeOnly } from "../../lib/activeAccounts";
 // My Team (update 098), for an agent who leads a team now. The server and
 // the database decide that on every request and scope everything to the
 // team's leads and current members; this page only shows what comes back.
@@ -93,7 +94,7 @@ export default function MyTeam() {
         ))}
       </div>
       {tab === "overview" && <Overview t={t} />}
-      {tab === "leads" && <TeamLeads members={t.members} />}
+      {tab === "leads" && <TeamLeads members={activeOnly(t.members)} />}
       {tab === "performance" && <Performance />}
       {tab === "kpis" && <Kpis />}
       {tab === "attendance" && <Attendance />}
@@ -105,7 +106,11 @@ function Overview({ t }) {
   return (
     <>
       <div className="kpi-grid team-kpis">
-        <KpiTile label="Members" value={t.members.length} icon={UsersRound} />
+        <KpiTile
+          label="Members"
+          value={activeOnly(t.members).length}
+          icon={UsersRound}
+        />
         <KpiTile
           label="Team leads"
           value={t.leads.allocated}
@@ -143,7 +148,6 @@ function Overview({ t }) {
                   {m.lead && (
                     <span className="badge team-lead-badge">Team Lead</span>
                   )}
-                  {!m.active && <span className="badge"> Disabled</span>}
                 </>
               ),
             },
@@ -161,7 +165,7 @@ function Overview({ t }) {
             { key: "won", label: "Won" },
             { key: "today", label: "Today", render: (m) => words(m.today) },
           ]}
-          rows={t.members.map((m) => ({ ...m, id: m.agent_id }))}
+          rows={activeOnly(t.members).map((m) => ({ ...m, id: m.agent_id }))}
           empty="No members."
         />
       </section>
@@ -504,7 +508,10 @@ function Performance() {
             { key: "name", label: "Member" },
             ...cols.map(([key, label]) => ({ key, label })),
           ]}
-          rows={q.data.agents.map((a) => ({ ...a, id: a.agent_id }))}
+          rows={activeOnly(q.data.agents).map((a) => ({
+            ...a,
+            id: a.agent_id,
+          }))}
           empty="No members."
         />
       )}
@@ -570,7 +577,10 @@ function Kpis() {
                 ),
             },
           ]}
-          rows={q.data.members.map((m) => ({ ...m, id: m.agent_id }))}
+          rows={activeOnly(q.data.members).map((m) => ({
+            ...m,
+            id: m.agent_id,
+          }))}
           empty="No active members."
         />
       )}
@@ -627,7 +637,10 @@ function Attendance() {
               render: (e) => words(e.days?.at(-1)?.state),
             },
           ]}
-          rows={q.data.employees.map((e) => ({ ...e, id: e.user_id }))}
+          rows={activeOnly(q.data.employees).map((e) => ({
+            ...e,
+            id: e.user_id,
+          }))}
           empty="No members."
         />
       )}

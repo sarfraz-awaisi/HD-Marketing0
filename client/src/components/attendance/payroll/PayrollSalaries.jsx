@@ -14,6 +14,7 @@ import {
 } from "../../common/UI";
 import { Money } from "./PayrollParts";
 import SalaryForm from "./SalaryForm";
+import { activeOnly } from "../../../lib/activeAccounts";
 // Employee salary setup: everyone once, with the salary in force today and
 // any change already entered for a later date.
 export default function PayrollSalaries({ openEmployee }) {
@@ -29,17 +30,15 @@ export default function PayrollSalaries({ openEmployee }) {
   });
   if (q.isLoading) return <Loader variant="table" />;
   if (q.error) return <ErrorBox error={q.error.message} />;
-  const rows = q.data.filter(
+  // Update 114: active employees only; disabled accounts show only in
+  // Accounts.
+  const staff = activeOnly(q.data);
+  const rows = staff.filter(
     (p) =>
-      (show === "all" ||
-        (show === "active"
-          ? p.active
-          : show === "missing"
-            ? p.active && !p.salary
-            : !p.active)) &&
+      (show !== "missing" || !p.salary) &&
       `${p.name} ${p.uid ?? ""}`.toLowerCase().includes(search.toLowerCase()),
   );
-  const missing = q.data.filter((p) => p.active && !p.salary).length;
+  const missing = staff.filter((p) => !p.salary).length;
   return (
     <section className="panel pay-panel" aria-labelledby="pay-salaries-title">
       <div className="pay-panel__head">
@@ -71,8 +70,6 @@ export default function PayrollSalaries({ openEmployee }) {
           {[
             ["active", "Active"],
             ["missing", "No salary yet"],
-            ["inactive", "Inactive"],
-            ["all", "All"],
           ].map(([key, label]) => (
             <button
               key={key}

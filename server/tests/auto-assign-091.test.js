@@ -497,10 +497,35 @@ describe("automatic lead distribution (update 091)", () => {
     // Resumed: the batch goes, all of it.
     await api("post", "/state", { state: "on" }).expect(200);
     expect(await job()).toMatchObject({ assigned: 10 });
-    // An agent no longer active: stopped at once, nothing assigned, and
-    // resuming is refused until the settings are changed.
-    const more = await leads(10);
+    // An agent disabled (update 114): their percentage goes to the others
+    // in proportion, and the batches go on without them.
+    const next = await leads(10);
     await t.pg.query("update profiles set active=false where id=$1", [shiza]);
+    expect(
+      await t.all(
+        "select agent_id,percent::float p from crm_private.auto_assign_rules order by position",
+      ),
+    ).toEqual([
+      { agent_id: abru, p: 28.57 },
+      { agent_id: alisha, p: 71.43 },
+    ]);
+    expect(await job()).toMatchObject({ assigned: 10 });
+    const after = tally(await owners(next));
+    expect(Object.keys(after).sort()).toEqual(["Abru", "Alisha"]);
+    expect(after.Abru + after.Alisha).toBe(10);
+    expect((await status()).state).toBe("on");
+    // A setting that no longer works (a disabled agent's row put back by
+    // hand): stopped at once, nothing assigned, and resuming is refused
+    // until the settings are changed.
+    const more = await leads(10);
+    await t.pg.query(
+      "update crm_private.auto_assign_rules set percent=case agent_id when $1::uuid then 20 else 50 end where agent_id is not null",
+      [abru],
+    );
+    await t.pg.query(
+      "insert into crm_private.auto_assign_rules(agent_id,percent,position,balance) values($1,30,3,0)",
+      [shiza],
+    );
     const failed = await t.db.rpc("auto_assign_run", {
       p_actor: null,
       p_request: "t",

@@ -1058,28 +1058,36 @@ describe("Auto Assignment with receiving limits (100)", () => {
     await job();
     expect(await owners(ids)).toEqual({ [ali]: 5, [sara]: 5 });
     expect(await owners([teamLead])).toEqual({ none: 1 });
-    // Sara disabled, the limits on (owner decision): she receives nothing,
-    // Ali's batches go on, and her saved percentage stays.
+    // Sara disabled, the limits on: update 114 takes her off Auto Assign and
+    // gives her percentage to Ali, so his batches go on.
     await t.pg.query("update profiles set active=false where id=$1", [sara]);
+    expect(
+      await t.all(
+        "select agent_id,percent::float p from crm_private.auto_assign_rules order by position",
+      ),
+    ).toEqual([{ agent_id: ali, p: 100 }]);
     const more = await leads(10, { ago: "20 minutes" });
     await job();
     expect(await owners(more)).toEqual({ [ali]: 10 });
     const now = await status();
     expect(now).toMatchObject({ state: "on", problem: null });
-    expect(now.receivers.find((r) => r.agent_id === sara).reasons).toContain(
-      "disabled",
-    );
-    expect(
-      await t.all(
-        "select agent_id,percent::float p from crm_private.auto_assign_rules order by position",
-      ),
-    ).toEqual([
-      { agent_id: ali, p: 50 },
-      { agent_id: sara, p: 50 },
-    ]);
-    // The limits off: as 091, the setting stops and nobody receives.
+    expect(now.receivers.map((r) => r.agent_id)).toEqual([ali]);
+    // The limits off: Ali alone still receives (before 114 the setting
+    // stopped until an administrator saved it again).
     await t.pg.query(
       "update crm_private.auto_assign_settings set protection=false where id",
+    );
+    const after = await leads(10, { ago: "15 minutes" });
+    await job();
+    expect(await owners(after)).toEqual({ [ali]: 10 });
+    // A disabled agent's row put back by hand still stops it, as in 091.
+    await t.pg.query(
+      "update crm_private.auto_assign_rules set percent=50 where agent_id=$1",
+      [ali],
+    );
+    await t.pg.query(
+      "insert into crm_private.auto_assign_rules(agent_id,percent,position,balance) values($1,50,2,0)",
+      [sara],
     );
     const last = await leads(10, { ago: "10 minutes" });
     // The worker reports a failed batch as an error (091).

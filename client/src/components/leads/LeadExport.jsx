@@ -5,6 +5,7 @@ import { Button, ErrorBox, Modal } from "../common/UI";
 import { usageOption } from "../../lib/leadUsage";
 import "../../styles/lead-export.css";
 import "../../styles/lead-usage.css";
+import { activeOnly } from "../../lib/activeAccounts";
 // Administrators' lead export (updates 073 and 074): one Google Sheet or
 // imported lead file at a time, or the leads with no file. The Excel file
 // lists every lead of it that is assigned to an agent now, called or not,
@@ -119,9 +120,7 @@ function ExportDialog({ initialFile, usage, onClose }) {
     queryKey: ["users"],
     queryFn: ({ signal }) => api("/users", { signal }),
   });
-  const agents = (Array.isArray(users.data) ? users.data : []).filter(
-    (u) => u.role === "agent",
-  );
+  const agents = activeOnly(users.data).filter((u) => u.role === "agent");
   const files = useMemo(
     () => (sources.data?.files ?? []).filter((f) => !f.file_deleted),
     [sources.data],
@@ -322,7 +321,6 @@ function ExportDialog({ initialFile, usage, onClose }) {
           {agents.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
-              {a.active === false ? " (disabled)" : ""}
             </option>
           ))}
         </Select>

@@ -182,7 +182,7 @@ describe("update 113: the n8n HTTPS API", () => {
     const server = serve();
     const key = await createKey(server);
     await allow(server, ["agents", "business", "leads"]);
-    const agents = await get(server, key, "/agents?period=today&include_inactive=true");
+    const agents = await get(server, key, "/agents?period=today&sort_by=agent");
     expect(agents.status, agents.text).toBe(200);
     expect(agents.body).toMatchObject({
       report: "Agents summary",

@@ -14,6 +14,7 @@ import { roleLabel } from "../../lib/roles";
 import { KpiTile } from "../dashboard/Widgets";
 import { ErrorBox, Loader, Table } from "../common/UI";
 import { ProgressBar } from "./TaskCard";
+import { activeOnly } from "../../lib/activeAccounts";
 // Performance history (update 045), from the actual assignments, reports and
 // requests. Every task counts equally in an average; measurable tasks count
 // up to 100%, simple tasks 100% when completed and 0% otherwise. Agents and
@@ -39,7 +40,7 @@ export default function TaskPerformance() {
     queryFn: ({ signal }) => api("/admin/departments", { signal }),
     retry: false,
   });
-  const people = (Array.isArray(agents.data) ? agents.data : []).filter(
+  const people = activeOnly(agents.data).filter(
     (u) => u.role === "agent" || u.role === "staff",
   );
   const params = new URLSearchParams({
@@ -115,7 +116,6 @@ export default function TaskPerformance() {
                 .map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name}
-                    {u.active ? "" : " (disabled)"}
                   </option>
                 ))}
             </optgroup>
@@ -193,7 +193,6 @@ export default function TaskPerformance() {
                   render: (e) => (
                     <>
                       {e.name}
-                      {!e.active && <small> (disabled)</small>}
                       <small className="employee-sub">
                         {[roleLabel(e.role), e.department]
                           .filter(Boolean)
@@ -239,7 +238,7 @@ export default function TaskPerformance() {
                     `${e.emergency.approved} approved · ${e.emergency.rejected} rejected`,
                 },
               ]}
-              rows={d.employees}
+              rows={activeOnly(d.employees)}
             />
           </section>
           <section className="panel">

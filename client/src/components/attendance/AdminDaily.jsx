@@ -24,7 +24,6 @@ export default function AdminDaily({ openEmployee }) {
     [role, setRole] = useState(""),
     [state, setState] = useState(""),
     [punctuality, setPunctuality] = useState(""),
-    [account, setAccount] = useState(""),
     [page, setPage] = useState(1),
     [managing, setManaging] = useState(null);
   // Earlier days can be entered or corrected; today runs on check-in/out.
@@ -36,7 +35,6 @@ export default function AdminDaily({ openEmployee }) {
     ...(role ? { role } : {}),
     ...(state ? { state } : {}),
     ...(punctuality ? { punctuality } : {}),
-    ...(account ? { account } : {}),
   };
   const q = useQuery({
     queryKey: ["attendance-admin", "daily", filters, page],
@@ -127,15 +125,6 @@ export default function AdminDaily({ openEmployee }) {
             </option>
           ))}
         </select>
-        <select
-          aria-label="Account status"
-          value={account}
-          onChange={reset(setAccount)}
-        >
-          <option value="">Active and inactive</option>
-          <option value="active">Active accounts</option>
-          <option value="inactive">Inactive accounts</option>
-        </select>
       </div>
       {q.data && (
         <p className="period-label">
@@ -163,7 +152,6 @@ export default function AdminDaily({ openEmployee }) {
                       {r.uid ? `UID ${r.uid} · ` : ""}
                       {roleLabel(r.role)}
                       {r.department ? ` · ${r.department}` : ""}
-                      {!r.account_active && " · Inactive"}
                     </small>
                   </span>
                 ),
