@@ -127,30 +127,31 @@ describe("Attendance Management: active, disabled and deleted accounts (update 0
     ).toEqual({ r: 2, l: 1, c: 1 });
   });
 
-  it("Daily, Weekly, Monthly and the register export leave deleted accounts out; Inactive is disabled only", async () => {
+  it("Daily, Weekly, Monthly and the register export leave deleted accounts out, and disabled ones too (update 114)", async () => {
     const daily = await get(`/daily?date=${day2}`);
-    expect(names(daily.data)).toEqual(
-      expect.arrayContaining(["Ali Agent", "Bilal Agent"]),
-    );
+    expect(names(daily.data)).toEqual(expect.arrayContaining(["Ali Agent"]));
     expect(names(daily.data)).not.toContain("Chand Agent");
     expect(daily.summary.total).toBe(daily.count);
+    // Update 114: disabled accounts show only in Accounts, whatever is asked.
+    expect(names(daily.data)).not.toContain("Bilal Agent");
     expect(
       names((await get(`/daily?date=${day2}&account=inactive`)).data),
-    ).toEqual(["Bilal Agent"]);
+    ).not.toContain("Bilal Agent");
     const week = await get(`/weekly?week_start=${monday(day2)}`);
     expect(week.employees.map((e) => e.name)).not.toContain("Chand Agent");
     expect(
       (
         await get(`/weekly?week_start=${monday(day2)}&account=inactive`)
       ).employees.map((e) => e.name),
-    ).toEqual(["Bilal Agent"]);
+    ).not.toContain("Bilal Agent");
     const month = await get(`/monthly?month=${day2.slice(0, 7)}`);
     expect(month.employees.map((e) => e.name)).not.toContain("Chand Agent");
     const csv = await request(createApp(trustedMfaFixture(t.db)))
       .get(`/api/admin/attendance/export?type=daily&date=${day2}&format=csv`)
       .set({ Authorization: "Bearer " + admin })
       .expect(200);
-    expect(csv.text).toContain("Bilal Agent");
+    expect(csv.text).toContain("Ali Agent");
+    expect(csv.text).not.toContain("Bilal Agent");
     expect(csv.text).not.toContain("Chand");
   });
 
@@ -205,9 +206,11 @@ describe("update 089 on a database at 088, as production is", () => {
   const check = async () => t.one(await readFile(checkFile, "utf8"));
 
   it("applies once, reruns as a no-op and refuses before 088", async () => {
+    // Daily asks for active accounts only since update 114, so the deleted
+    // account is already off it before 089.
     expect(await shown()).toEqual({
       listed: true,
-      daily: true,
+      daily: false,
       leave: 1,
       corrections: 1,
       pending: [1, 1],

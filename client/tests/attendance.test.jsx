@@ -702,8 +702,9 @@ describe("Attendance management", () => {
       within(month).getByText("3 present of 5 eligible days"),
     ).toBeInTheDocument();
   });
-  // Update 089: Active and Inactive employees are separate tabs; deleted
-  // accounts are never listed (the server leaves them out).
+  // Update 114: active employees only; a disabled account shows only in
+  // Accounts (it replaces update 089's Inactive tab). Deleted accounts are
+  // never listed (the server leaves them out).
   const bilal = {
     id: "e1000000-0000-4000-8000-000000000009",
     uid: 775619,
@@ -733,7 +734,7 @@ describe("Attendance management", () => {
     within(screen.getByLabelText("Employee"))
       .getAllByRole("option")
       .map((o) => o.textContent);
-  it("Employee: active and inactive employees in separate tabs", async () => {
+  it("Employee: lists active employees only, with no Inactive tab", async () => {
     withBilal();
     open("/attendance-management?tab=employee");
     const active = await screen.findByRole("tab", {
@@ -746,46 +747,21 @@ describe("Attendance management", () => {
     expect(
       await screen.findByRole("heading", { name: "Ali Agent" }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Inactive employees 1" }));
-    await waitFor(() =>
-      expect(employees()).toEqual(["Bilal Agent · UID 775619"]),
-    );
+    expect(screen.queryByRole("tab", { name: /Inactive/ })).toBeNull();
+    expect(screen.queryByText(/Bilal Agent/)).toBeNull();
+  });
+  it("Employee: a link to a disabled employee opens an active one instead", async () => {
+    withBilal();
+    open(`/attendance-management?tab=employee&user=${bilal.id}`);
     expect(
-      await screen.findByRole("heading", { name: "Bilal Agent" }),
+      await screen.findByRole("heading", { name: "Ali Agent" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Inactive account/)).toBeInTheDocument();
-    expect(
-      screen.getByText(/Disabled accounts, with their attendance history kept/),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Bilal Agent" })).toBeNull();
     expect(
       calls("/admin/attendance/employees/").some((p) =>
         p.startsWith(`/admin/attendance/employees/${bilal.id}?`),
       ),
-    ).toBe(true);
-  });
-  it("Employee: a link to a disabled employee opens the Inactive tab", async () => {
-    withBilal();
-    open(`/attendance-management?tab=employee&user=${bilal.id}`);
-    expect(
-      await screen.findByRole("tab", { name: "Inactive employees 1" }),
-    ).toHaveAttribute("aria-selected", "true");
-    expect(
-      await screen.findByRole("heading", { name: "Bilal Agent" }),
-    ).toBeInTheDocument();
-  });
-  it("Employee: an empty Inactive tab says what to do", async () => {
-    open("/attendance-management?tab=employee");
-    expect(
-      await screen.findByRole("heading", { name: "Ali Agent" }),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Inactive employees 0" }));
-    expect(
-      await screen.findByText(
-        /No inactive employees\. When an employee leaves/,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByLabelText("Employee")).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Ali Agent" })).toBeNull();
+    ).toBe(false);
   });
   it("moves between sections with the keyboard and keeps deep links", async () => {
     open("/attendance-management?tab=holidays");

@@ -23,6 +23,7 @@ import DealerDetails, {
 } from "../../components/dealers/DealerDetails";
 import "../../styles/dashboard.css";
 import "../../styles/dealers.css";
+import { activeOnly } from "../../lib/activeAccounts";
 
 // Dealer affiliate network (update 049). Agents add dealers and follow their
 // review; administrators review, change, delete and restore every dealer.
@@ -446,7 +447,7 @@ export default function Dealers() {
             : result.status === "pending" && editing?.status === "rejected"
               ? "Dealer submitted again for review"
               : "Changes saved; still waiting for review";
-  const agents = (people.data || []).filter((p) =>
+  const agents = activeOnly(people.data).filter((p) =>
     ["admin", "agent"].includes(p.role),
   );
   return (
@@ -510,7 +511,6 @@ export default function Dealers() {
                 <option key={p.id} value={p.id}>
                   {p.name}
                   {p.role === "admin" ? " (admin)" : ""}
-                  {p.active ? "" : " (disabled)"}
                 </option>
               ))}
             </select>

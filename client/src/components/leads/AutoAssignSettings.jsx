@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, date } from "../../lib/api";
 import { Button, ErrorBox, Loader, Modal, Table, useToast } from "../common/UI";
 import { ReceivingSection, ReceivingStatus } from "./ReceivingEligibility";
+import { activeOnly } from "../../lib/activeAccounts";
 // Update 091: automatic lead distribution, from All leads → Unassigned.
 // Administrators choose the batch size, the agents and each agent's
 // percentage; the CRM shares every complete batch of eligible unassigned
@@ -63,7 +64,8 @@ const fromSaved = (s) => ({
   on: s.state !== "off",
   batch: String(s.batch_size),
   scope: s.scope,
-  agents: s.rules.map((r) => ({
+  // Update 114: active agents only (disabling an agent also takes them off).
+  agents: activeOnly(s.rules).map((r) => ({
     agent_id: r.agent_id,
     percent: String(Number(r.percent)),
   })),
@@ -149,9 +151,6 @@ export default function AutoAssignSettings({
     ...s.rules.map((r) => [r.agent_id, r.name]),
     ...agents.map((a) => [a.id, a.name]),
   ]);
-  const inactive = new Set(
-    s.rules.filter((r) => !r.active).map((r) => r.agent_id),
-  );
   const chosen = new Set(form.agents.map((a) => a.agent_id));
   const words = search.trim().toLowerCase();
   const shown = agents.filter(
@@ -366,11 +365,10 @@ export default function AutoAssignSettings({
           <dd>Every {plural(s.batch_size, "lead")}</dd>
           <dt>Agents</dt>
           <dd>
-            {s.rules.length
-              ? s.rules
+            {activeOnly(s.rules).length
+              ? activeOnly(s.rules)
                   .map(
-                    (r) =>
-                      `${r.name || "An agent"} ${percentText(r.percent)}${r.active ? "" : " (not active)"}`,
+                    (r) => `${r.name || "An agent"} ${percentText(r.percent)}`,
                   )
                   .join(" · ")
               : "None chosen"}
@@ -642,14 +640,7 @@ export default function AutoAssignSettings({
                 {
                   key: "name",
                   label: "Agent",
-                  render: (r) =>
-                    inactive.has(r.agent_id) ? (
-                      <span>
-                        {r.name} <span className="badge lost">Not active</span>
-                      </span>
-                    ) : (
-                      r.name
-                    ),
+                  render: (r) => r.name,
                 },
                 {
                   key: "percent",

@@ -47,7 +47,6 @@ export default function Team() {
     search: "",
     role: "",
     department: "",
-    account: "active",
     attendance: "",
     tasks: "",
   });
@@ -146,15 +145,6 @@ export default function Team() {
             <option value="none">No department</option>
           </select>
           <select
-            aria-label="Account status"
-            value={f.account}
-            onChange={set("account")}
-          >
-            <option value="">All accounts</option>
-            <option value="active">Active</option>
-            <option value="inactive">Disabled</option>
-          </select>
-          <select
             aria-label="Attendance today"
             value={f.attendance}
             onChange={set("attendance")}
@@ -197,10 +187,7 @@ export default function Team() {
                     >
                       {r.name}
                     </button>
-                    <small className="employee-sub">
-                      UID {r.uid}
-                      {r.active ? "" : " · disabled"}
-                    </small>
+                    <small className="employee-sub">UID {r.uid}</small>
                   </>
                 ),
               },

@@ -63,9 +63,14 @@ const agentRef = z
   .regex(/^[\p{L}\p{N} .'-]+$/u, "Use the agent's name or CRM UID")
   .describe("The agent's name (or part of it) or their CRM UID number.");
 
-// Agents as the CRM lists them (team_overview: every agent, active or not).
+// Agents as the CRM lists them (team_overview), active ones only: a disabled
+// account shows only on the Accounts page, where it can be enabled again
+// (owner rule, update 114).
 async function agentList(ctx) {
-  ctx.cache.agents ??= rpc(ctx, "team_overview", {});
+  ctx.cache.agents ??= rpc(ctx, "team_overview", {}).then((o) => ({
+    ...(o ?? {}),
+    agents: (o?.agents ?? []).filter((a) => a.active === true),
+  }));
   return ctx.cache.agents;
 }
 const squash = (s) =>
@@ -76,8 +81,7 @@ const squash = (s) =>
 async function findAgent(ctx, ref) {
   const { agents = [], teams = [] } = await agentList(ctx);
   const wanted = squash(ref);
-  const shown = (a) =>
-    `${text(a.name, 60)} (UID ${a.uid}${a.active ? "" : ", disabled"})`;
+  const shown = (a) => `${text(a.name, 60)} (UID ${a.uid})`;
   let match = /^\d{1,9}$/.test(wanted)
     ? agents.filter((a) => String(a.uid) === wanted)
     : [];
@@ -91,11 +95,7 @@ async function findAgent(ctx, ref) {
     );
   throw new ToolError(
     `No agent matches "${text(ref, 40)}". Agents: ${
-      agents
-        .filter((a) => a.active)
-        .slice(0, 40)
-        .map(shown)
-        .join(", ") || "none"
+      agents.slice(0, 40).map(shown).join(", ") || "none"
     }.`,
   );
 }
@@ -110,14 +110,16 @@ const employeeRef = z
   .describe(
     "The employee's name (or part of it) or their CRM UID number: an agent, staff member or administrator.",
   );
-// Everyone whose attendance the CRM tracks or has records for, active or
-// not (attendance_employees, as Attendance management lists them).
+// Everyone whose attendance the CRM tracks, as Attendance management lists
+// them (attendance_employees): active accounts only (update 114).
 async function findEmployee(ctx, ref) {
   ctx.cache.employees ??= rpc(ctx, "attendance_employees", {});
-  const people = (await ctx.cache.employees) ?? [];
+  const people = ((await ctx.cache.employees) ?? []).filter(
+    (e) => e.active === true,
+  );
   const wanted = squash(ref);
   const shown = (e) =>
-    `${text(e.name, 60)} (${[e.uid ? `UID ${e.uid}` : null, e.role, e.active ? null : "disabled"].filter(Boolean).join(", ")})`;
+    `${text(e.name, 60)} (${[e.uid ? `UID ${e.uid}` : null, e.role].filter(Boolean).join(", ")})`;
   let match = /^\d{1,9}$/.test(wanted)
     ? people.filter((e) => String(e.uid) === wanted)
     : [];
@@ -131,11 +133,7 @@ async function findEmployee(ctx, ref) {
     );
   throw new ToolError(
     `No employee with attendance matches "${text(ref, 40)}". Employees: ${
-      people
-        .filter((e) => e.active)
-        .slice(0, 40)
-        .map(shown)
-        .join(", ") || "none"
+      people.slice(0, 40).map(shown).join(", ") || "none"
     }.`,
   );
 }
@@ -431,10 +429,6 @@ export const TOOLS = [
     input: z
       .object({
         ...range("this_month"),
-        include_inactive: z
-          .boolean()
-          .optional()
-          .describe("Include disabled agents (default false)."),
         sort_by: z
           .enum(SORTS)
           .optional()
@@ -446,7 +440,7 @@ export const TOOLS = [
       const { rows, total } = await teamNumbers(ctx, p);
       const key = args.sort_by || "calls";
       const list = rows
-        .filter((r) => args.include_inactive || r.active)
+        .filter((r) => r.active)
         .sort((x, y) =>
           key === "agent"
             ? String(x.agent).localeCompare(String(y.agent))
@@ -692,7 +686,7 @@ export const TOOLS = [
       const per = (
         agent
           ? rows.filter((r) => r.id === agent.id)
-          : rows.filter((r) => r.active || r.calls > 0)
+          : rows.filter((r) => r.active)
       )
         .sort((x, y) => y.calls - x.calls)
         .map((r) => ({
@@ -791,10 +785,10 @@ export const TOOLS = [
             }
           : {}),
       });
-      // One agent: every KPI in full. Everyone: active agents only, one
-      // short row per KPI (in the order of data.kpis), so a large team
-      // stays within Claude's result size.
-      const rows = (r.agents ?? []).filter((a) => agent || a.active !== false);
+      // One agent: every KPI in full. Everyone: one short row per KPI (in
+      // the order of data.kpis), so a large team stays within Claude's
+      // result size. Active agents only (update 114).
+      const rows = (r.agents ?? []).filter((a) => a.active !== false);
       const agents = rows.map((a) => {
         const head = {
           agent: text(a.name, 60),
@@ -1106,11 +1100,7 @@ export const TOOLS = [
         teamNumbers(ctx, p),
       ]);
       const per = rows
-        .filter((r) =>
-          agent
-            ? r.id === agent.id
-            : r.active || r.followups_created || r.now.followups_overdue_now,
-        )
+        .filter((r) => (agent ? r.id === agent.id : r.active))
         .map((r) => ({
           agent: r.agent,
           uid: r.uid,
@@ -1492,9 +1482,12 @@ export const TOOLS = [
       } = settings ?? {};
       // Receivers and excluded agents are saved as { agent_id } (updates 099
       // and 102). Name them from the active agents the settings list, then
-      // from every agent, so a disabled one keeps their name.
+      // from the active agents; a disabled agent is left out (update 114
+      // also takes them off both lists).
       const nameOf = new Map(
-        (agents ?? []).map((a) => [a.id, text(a.name, 60)]),
+        (agents ?? [])
+          .filter((a) => a.active !== false)
+          .map((a) => [a.id, text(a.name, 60)]),
       );
       const idOf = (x) =>
         x && typeof x === "object" ? (x.agent_id ?? x.id ?? null) : x;
@@ -1504,20 +1497,10 @@ export const TOOLS = [
       if (chosen.some((id) => id && !nameOf.has(id))) {
         const { agents: everyone = [] } = (await agentList(ctx)) ?? {};
         for (const a of everyone)
-          if (!nameOf.has(a.id))
-            nameOf.set(
-              a.id,
-              text(a.name, 60) + (a.active ? "" : " (disabled)"),
-            );
+          if (!nameOf.has(a.id)) nameOf.set(a.id, text(a.name, 60));
       }
       const names = (list) =>
-        (list ?? []).map(
-          (x) =>
-            nameOf.get(idOf(x)) ??
-            (x && typeof x === "object" && x.name
-              ? text(x.name, 60)
-              : "Former agent"),
-        );
+        (list ?? []).map((x) => nameOf.get(idOf(x))).filter(Boolean);
       return report({
         title: "Auto Shuffle status",
         data: {
@@ -1702,7 +1685,7 @@ export const TOOLS = [
           p_to: p.to,
           p_search: null,
           p_role: args.role ?? null,
-          p_account: null,
+          p_account: "active",
         }),
       ]);
       const people = (range?.employees ?? []).map((e) => ({

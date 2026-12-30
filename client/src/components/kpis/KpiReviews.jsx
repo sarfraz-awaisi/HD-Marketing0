@@ -15,6 +15,7 @@ import {
 } from "../common/UI";
 import { EvidenceLink, EvidenceStatus, PhotoViewer } from "./KpiEvidence";
 import "../../styles/kpis.css";
+import { activeOnly } from "../../lib/activeAccounts";
 // Administrators' review of KPI evidence (update 072): social media links,
 // project visit photos and video links, and agents' listings for the
 // verified inventory KPI. Approve, or reject with an optional reason; a
@@ -149,9 +150,7 @@ export default function KpiReviews() {
     queryKey: ["users"],
     queryFn: ({ signal }) => api("/users", { signal }),
   });
-  const agents = (Array.isArray(users.data) ? users.data : []).filter(
-    (u) => u.role === "agent",
-  );
+  const agents = activeOnly(users.data).filter((u) => u.role === "agent");
   async function decide(row, next, reason = null) {
     if (busy) return;
     setBusy(row.id);
@@ -420,7 +419,6 @@ export default function KpiReviews() {
               {agents.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
-                  {a.active ? "" : " (disabled)"}
                 </option>
               ))}
             </select>

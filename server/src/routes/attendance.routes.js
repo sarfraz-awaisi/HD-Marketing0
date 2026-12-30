@@ -77,7 +77,8 @@ const monthRange = (month) => {
 const filters = (q) => ({
   p_search: q.search || null,
   p_role: q.role || null,
-  p_account: q.account || null,
+  // Update 114: disabled accounts show only on the Accounts page.
+  p_account: "active",
 });
 const page = (q) => ({
   p_status: q.status || null,

@@ -12,6 +12,7 @@ import {
 } from "../../components/common/UI";
 import { LeadSearch } from "../../components/leads/LeadSearch";
 import PipelineExport from "../../components/leads/PipelineExport";
+import { activeOnly } from "../../lib/activeAccounts";
 // Administrators' Lead pipeline (update 055): every agent with the leads
 // assigned to them that they personally contacted, found by name or UID; an
 // agent opens their own pipeline. Numbers cover every lead, not one page.
@@ -78,7 +79,7 @@ export default function AgentPipelines() {
           <>
             <div className="agent-directory">
               <Table
-                rows={q.data.data}
+                rows={activeOnly(q.data.data)}
                 empty={
                   f.q
                     ? "No agent matches this search."
@@ -97,14 +98,7 @@ export default function AgentPipelines() {
                         <span className="avatar small">{a.name[0]}</span>
                         <div>
                           <b>{a.name}</b>
-                          <small>
-                            UID {a.uid ?? "—"}
-                            {!a.active && (
-                              <span className="account-status disabled">
-                                Disabled
-                              </span>
-                            )}
-                          </small>
+                          <small>UID {a.uid ?? "—"}</small>
                         </div>
                       </Link>
                     ),

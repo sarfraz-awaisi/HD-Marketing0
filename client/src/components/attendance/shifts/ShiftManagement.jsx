@@ -311,7 +311,6 @@ function IndividualTimings({ data, onEdit }) {
     role: "",
     department: "",
     source: "",
-    account: "active",
   });
   const search = useDebouncedValue(f.search, 300);
   const params = filtersFor({ ...f, search: search.trim(), page });
@@ -379,15 +378,6 @@ function IndividualTimings({ data, onEdit }) {
             </option>
           ))}
         </select>
-        <select
-          aria-label="Account status"
-          value={f.account}
-          onChange={set("account")}
-        >
-          <option value="">All accounts</option>
-          <option value="active">Active</option>
-          <option value="inactive">Disabled</option>
-        </select>
       </div>
       <ErrorBox error={q.error} />
       {q.isPending ? (
@@ -406,7 +396,6 @@ function IndividualTimings({ data, onEdit }) {
                     <small className="employee-sub">
                       UID {r.uid}
                       {r.email ? ` · ${r.email}` : ""}
-                      {r.active ? "" : " · disabled"}
                     </small>
                   </>
                 ),

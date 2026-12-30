@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { activeOnly } from "../../lib/activeAccounts";
 // The agent filter of All leads (update 082): one agent, several or all of
 // them, as checkboxes with a search by name or UID, Select all (every agent
 // the search shows) and Clear all. `value` is the chosen agent IDs; onChange
@@ -6,7 +7,7 @@ import { useEffect, useId, useRef, useState } from "react";
 // (Never Worked's Assigned but Never Called, update 090): the agents who
 // have the leads now.
 export default function AgentFilter({
-  agents,
+  agents: everyone,
   value,
   onChange,
   current = false,
@@ -26,6 +27,8 @@ export default function AgentFilter({
       document.removeEventListener("keydown", escape);
     };
   }, [open]);
+  // Update 114: active agents only; disabled ones show only in Accounts.
+  const agents = activeOnly(everyone);
   const chosen = new Set(value);
   const words = text.trim().toLowerCase();
   const shown = agents.filter(
@@ -100,10 +103,7 @@ export default function AgentFilter({
                   checked={chosen.has(a.id)}
                   onChange={() => toggle(a.id)}
                 />
-                <span>
-                  {a.name}
-                  {a.active ? "" : " (inactive)"}
-                </span>
+                <span>{a.name}</span>
               </label>
             ))}
             {!shown.length && (

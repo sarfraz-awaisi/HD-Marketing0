@@ -414,9 +414,11 @@ describe("individual timings", () => {
     expect((await page("source=individual")).data.map((r) => r.id)).toEqual([
       editor,
     ]);
-    expect((await page("account=inactive")).data.map((r) => r.id)).toEqual([
+    // Update 114: disabled accounts show only in Accounts, whatever is asked.
+    expect((await page("account=inactive")).data.map((r) => r.id)).not.toContain(
       gone,
-    ]);
+    );
+    expect((await page("limit=100")).data.map((r) => r.id)).not.toContain(gone);
     expect((await page("department=none")).data.map((r) => r.name)).toEqual([
       "Owner",
       "Sara Agent",

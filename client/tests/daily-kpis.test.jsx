@@ -307,10 +307,19 @@ describe("administrators' Daily KPIs", () => {
           },
         },
       },
+      // Update 114: a disabled agent never shows.
+      {
+        id: kid(8),
+        name: "Zed Old",
+        active: false,
+        entries: { expected: 2, answered: 0, missing: 0, pending: 2 },
+        overall: { met: 0, due: 0, pending: 2, missing: 0, status: "pending" },
+        cells: {},
+      },
       {
         id: kid(9),
         name: "Sara Agent",
-        active: false,
+        active: true,
         entries: { expected: 2, answered: 0, missing: 0, pending: 2 },
         overall: { met: 0, due: 0, pending: 2, missing: 0, status: "pending" },
         cells: {
@@ -365,7 +374,8 @@ describe("administrators' Daily KPIs", () => {
     expect(aliRow).toHaveTextContent("1 today · week 3/3 · Met");
     expect(aliRow).toHaveTextContent("On track");
     expect(saraRow).toHaveTextContent("Pending");
-    expect(saraRow).toHaveTextContent("Disabled");
+    expect(within(table).queryByText(/Zed Old/)).toBeNull();
+    expect(within(table).getAllByRole("row")).toHaveLength(3);
     expect(calls("/kpis/report?")[0][0]).toBe(
       `/kpis/report?from=${today}&to=${today}`,
     );
@@ -408,7 +418,7 @@ describe("administrators' Daily KPIs", () => {
       kpis: [completed, report.kpis[1]],
       agents: [
         { ...report.agents[0], today_calls: 80 },
-        { ...report.agents[1], today_calls: 0 },
+        { ...report.agents[2], today_calls: 0 },
       ],
     };
     mocks.api.mockImplementation(async (path) => {

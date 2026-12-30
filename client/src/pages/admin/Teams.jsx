@@ -14,6 +14,7 @@ import {
   Table,
   useToast,
 } from "../../components/common/UI";
+import { activeOnly } from "../../lib/activeAccounts";
 // Team management (update 098), administrators only. Teams, their Team Lead
 // and members, each team's leads and membership history. Leads go into a
 // team from All leads (Move to team); this page opens a team's leads there.
@@ -146,7 +147,7 @@ function TeamPanel({ team, free, perf, onDialog, onDone }) {
   const ids = new Set(team.members.map((m) => m.agent_id));
   const rows = (perf || []).filter((r) => ids.has(r.agent_id));
   const leadChoices = [
-    ...team.members,
+    ...activeOnly(team.members),
     ...free.map((a) => ({ ...a, agent_id: a.id })),
   ];
   const setLead = (agent) =>
@@ -296,7 +297,6 @@ function TeamPanel({ team, free, perf, onDialog, onDone }) {
                 {m.lead && (
                   <span className="badge team-lead-badge">Team Lead</span>
                 )}
-                {!m.active && <span className="badge"> Disabled</span>}
               </>
             ),
           },
@@ -320,7 +320,7 @@ function TeamPanel({ team, free, perf, onDialog, onDone }) {
             ),
           },
         ]}
-        rows={team.members.map((m) => ({ ...m, id: m.agent_id }))}
+        rows={activeOnly(team.members).map((m) => ({ ...m, id: m.agent_id }))}
         empty="No members yet."
       />
       <button

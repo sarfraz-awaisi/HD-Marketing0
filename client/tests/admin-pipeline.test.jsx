@@ -229,12 +229,10 @@ describe("the agent directory", () => {
       "Follow-ups due",
       "Pipeline",
     ]);
-    expect(cells(table, 0)).toEqual([
-      expect.stringContaining("UID 482913"),
-      expect.stringMatching(/Sara Agent.*UID 517204.*Disabled/),
-    ]);
-    expect(cells(table, 1)).toEqual(["23", "0"]);
-    expect(cells(table, 2)).toEqual(["4", "0"]);
+    // Update 114: the disabled Sara shows only in Accounts.
+    expect(cells(table, 0)).toEqual([expect.stringContaining("UID 482913")]);
+    expect(cells(table, 1)).toEqual(["23"]);
+    expect(cells(table, 2)).toEqual(["4"]);
     expect(cells(table, 5)[0]).toBe("52 overdue");
     await user.type(screen.getByLabelText("Search agents"), "5172");
     await waitFor(() =>
@@ -243,11 +241,11 @@ describe("the agent directory", () => {
         search: "5172",
       }),
     );
-    await waitFor(() =>
-      expect(cells(screen.getByRole("table"), 0)).toEqual([
-        expect.stringContaining("Sara Agent"),
-      ]),
-    );
+    // The server finds only the disabled Sara: nobody is shown.
+    expect(
+      await screen.findByText("No agent matches this search."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Sara Agent/)).toBeNull();
   });
   it("opens an agent's pipeline and comes back to the same search", async () => {
     const user = userEvent.setup();

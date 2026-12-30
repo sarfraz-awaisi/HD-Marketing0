@@ -439,7 +439,8 @@ describe("departments and employee details", () => {
     const media = (
       await get(admin, `/admin/employees?department=${dept.Media}`)
     ).body;
-    expect(media.data.map((e) => e.name)).toEqual(["Ali Editor", "Gone Staff"]);
+    // Update 114: the disabled Gone Staff shows only in Accounts.
+    expect(media.data.map((e) => e.name)).toEqual(["Ali Editor"]);
     const none = (
       await get(admin, "/admin/employees?department=none&account=active")
     ).body;

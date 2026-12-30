@@ -318,27 +318,28 @@ describe("Exclude agents (102)", () => {
     expect(within(receiving).getByRole("checkbox", { name: "Ali Agent" })).toBeEnabled();
   });
 
-  it("lists a disabled excluded account with the agents, says it leaves the list, and still saves", async () => {
+  it("never shows a disabled agent saved as excluded or receiving, and saves without them (update 114)", async () => {
     const gone = "96100000-0000-4000-8000-000000000009";
     current = settings({
+      receivers: [{ agent_id: gone }, { agent_id: sara.id }],
       excluded_agents: [{ agent_id: ali.id }, { agent_id: gone }],
       excluded_inactive: [{ agent_id: gone, name: "Old Agent", reason: "Account disabled" }],
     });
     const user = userEvent.setup();
     open("/leads/auto-shuffle");
     const alone = await screen.findByRole("group", { name: /^Exclude agents/ }, { timeout: 8000 });
-    // One list: every active agent, and the disabled account, labelled.
+    // Active agents only: the disabled account shows only in Accounts.
     expect(within(alone).getByRole("checkbox", { name: "Ali Agent" })).toBeChecked();
     expect(within(alone).getByRole("checkbox", { name: "Sara Agent" })).not.toBeChecked();
-    expect(within(alone).getByRole("checkbox", { name: /Old Agent \(Account disabled\)/ })).toBeChecked();
-    expect(within(alone).getByText(/Old Agent is no longer an active agent and will be removed/)).toBeInTheDocument();
+    expect(screen.queryByText(/Old Agent/)).not.toBeInTheDocument();
+    expect(screen.getByText("1 receiving agent chosen")).toBeInTheDocument();
 
-    // The administrator excludes Sara too, and saves: it works; the disabled
-    // account is left out (the CRM can exclude only active agents).
-    await user.click(within(alone).getByRole("checkbox", { name: "Sara Agent" }));
+    // The administrator saves: it works, and neither list sends the disabled
+    // account (the CRM refuses agents who are not active).
     await user.click(screen.getByRole("button", { name: "Save settings" }));
     const put = mocks.api.mock.calls.filter(([, o]) => o?.method === "PUT").at(-1)[1].body;
-    expect(put.excluded_agents).toEqual([{ agent_id: ali.id }, { agent_id: sara.id }]);
+    expect(put.receivers).toEqual([{ agent_id: sara.id }]);
+    expect(put.excluded_agents).toEqual([{ agent_id: ali.id }]);
     expect(await screen.findByText("Auto Shuffle settings saved.")).toBeInTheDocument();
   });
 

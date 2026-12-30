@@ -14,6 +14,7 @@ import {
 } from "../../lib/kpiPeriods";
 import { ErrorBox, Loader, Modal } from "../common/UI";
 import "../../styles/kpis.css";
+import { activeOnly } from "../../lib/activeAccounts";
 // Administrators' Daily KPI results (update 070): one row per agent, one
 // column per KPI, for a day, a week, a month or any range. Weeks run Monday
 // to Sunday; a week counts in the range holding its Thursday; a week still
@@ -276,9 +277,7 @@ export default function KpiReport() {
     queryKey: ["users"],
     queryFn: ({ signal }) => api("/users", { signal }),
   });
-  const agents = (Array.isArray(users.data) ? users.data : []).filter(
-    (u) => u.role === "agent",
-  );
+  const agents = activeOnly(users.data).filter((u) => u.role === "agent");
   const r = q.data;
   // Where Today calls goes: after Calls completed, or after the last KPI.
   const callsAfter = r?.today_calls
@@ -348,7 +347,6 @@ export default function KpiReport() {
               {agents.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
-                  {a.active ? "" : " (disabled)"}
                 </option>
               ))}
             </select>
@@ -398,7 +396,7 @@ export default function KpiReport() {
                   </tr>
                 </thead>
                 <tbody>
-                  {r.agents.map((a) => (
+                  {activeOnly(r.agents).map((a) => (
                     <tr key={a.id}>
                       <td>
                         <button
@@ -408,9 +406,6 @@ export default function KpiReport() {
                         >
                           {a.name}
                         </button>
-                        {!a.active && (
-                          <small className="kpi-sub">Disabled</small>
-                        )}
                       </td>
                       <td>
                         {a.entries.expected
