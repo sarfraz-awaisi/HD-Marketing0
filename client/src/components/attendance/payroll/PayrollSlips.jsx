@@ -11,6 +11,14 @@ export async function downloadSlip(path, reference) {
   const blob = await api(path, { download: true });
   download(blob, `salary-slip-${reference}.pdf`);
 }
+// Every issued slip of a month ("2026-12") in one PDF: a summary page, then
+// each employee's full slip.
+export async function downloadMonthSlips(month) {
+  const blob = await api(`/admin/attendance/payroll/slips/pdf?month=${month}`, {
+    download: true,
+  });
+  download(blob, `salary-slips-${month}.pdf`);
+}
 export default function PayrollSlips({ month }) {
   const toast = useToast();
   const [busy, setBusy] = useState(null),
@@ -41,6 +49,18 @@ export default function PayrollSlips({ month }) {
       setBusy(null);
     }
   }
+  async function getAll() {
+    setBusy("all");
+    try {
+      await downloadMonthSlips(month);
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+  const anyIssued =
+    !all && (slips.data || []).some((s) => s.status === "issued");
   return (
     <>
       <section className="panel pay-panel" aria-labelledby="pay-slips-title">
@@ -54,12 +74,25 @@ export default function PayrollSlips({ month }) {
               never stored as files.
             </p>
           </div>
-          <Switch
-            checked={all}
-            onChange={setAll}
-            label="All months"
-            className="pay-switch--inline"
-          />
+          <div className="pay-actions">
+            {anyIssued && (
+              <Button
+                variant="secondary"
+                className="pay-btn-sm"
+                disabled={busy === "all"}
+                onClick={getAll}
+              >
+                <Download size={15} aria-hidden="true" />
+                {busy === "all" ? "Preparing…" : "Download all (one PDF)"}
+              </Button>
+            )}
+            <Switch
+              checked={all}
+              onChange={setAll}
+              label="All months"
+              className="pay-switch--inline"
+            />
+          </div>
         </div>
         {slips.isLoading && <Loader variant="table" />}
         {slips.error && <ErrorBox error={slips.error.message} />}

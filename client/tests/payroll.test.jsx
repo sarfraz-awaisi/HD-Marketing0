@@ -266,6 +266,71 @@ describe("Salary & payroll, administrators (105)", () => {
 });
 
 describe("Salary on My attendance (105)", () => {
+  it("a finalized month downloads every slip in one PDF, from Monthly payroll and from Salary slips", async () => {
+    const user = userEvent.setup();
+    const blob = new Blob(["%PDF-1.4"]);
+    mocks.api.mockImplementation(async (path, options) => {
+      if (path.startsWith("/admin/attendance/payroll/overview"))
+        return {
+          ...overview({ id: "r1", status: "finalized", version: 4 }),
+          slips: 2,
+        };
+      if (path === "/admin/attendance/payroll/runs") return [];
+      if (path.startsWith("/admin/attendance/payroll/slips?month="))
+        return [
+          {
+            id: "s1",
+            month: month + "-01",
+            reference: "HDM-000000-0001-V1",
+            version: 1,
+            status: "issued",
+            net: 59000,
+            issued_at: "2027-01-01T06:00:00Z",
+            employee: { name: "Ali Lead" },
+          },
+        ];
+      if (
+        path === `/admin/attendance/payroll/slips/pdf?month=${month}` &&
+        options?.download
+      )
+        return blob;
+      throw new Error("Unexpected " + path);
+    });
+    URL.createObjectURL ||= () => "blob:x";
+    URL.revokeObjectURL ||= () => {};
+    show(<PayrollManagement />);
+    await user.click(
+      await screen.findByRole("button", { name: "Download all slips (PDF)" }),
+    );
+    expect(mocks.api).toHaveBeenCalledWith(
+      `/admin/attendance/payroll/slips/pdf?month=${month}`,
+      { download: true },
+    );
+    await user.click(screen.getByRole("tab", { name: /Salary slips/ }));
+    await user.click(
+      await screen.findByRole("button", { name: "Download all (one PDF)" }),
+    );
+    expect(
+      mocks.api.mock.calls.filter(
+        ([path]) =>
+          path === `/admin/attendance/payroll/slips/pdf?month=${month}`,
+      ),
+    ).toHaveLength(2);
+  });
+
+  it("no download-all before a payroll is finalized", async () => {
+    mocks.api.mockImplementation(async (path) => {
+      if (path.startsWith("/admin/attendance/payroll/overview"))
+        return overview({ id: "r1", status: "ready", version: 3 });
+      throw new Error("Unexpected " + path);
+    });
+    show(<PayrollManagement />);
+    expect(await screen.findByText("Ali Lead")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Download all slips (PDF)" }),
+    ).toBeNull();
+  });
+
   it("shows allowances, hides salary-based amounts unless allowed, and downloads own slips", async () => {
     const user = userEvent.setup();
     const blob = new Blob(["%PDF-1.4"]);

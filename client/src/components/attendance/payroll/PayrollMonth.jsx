@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, Search } from "lucide-react";
+import { Check, Download, Search } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, retryQuery } from "../../../lib/api";
 import {
@@ -20,6 +20,7 @@ import {
   useToast,
 } from "../../common/UI";
 import { Money, Provisional, ReasonDialog } from "./PayrollParts";
+import { downloadMonthSlips } from "./PayrollSlips";
 // The month's payroll: summary, each employee once (Team Leads included,
 // never twice), and the lifecycle Draft → Attendance review → Ready for
 // approval → Finalized → Locked.
@@ -38,7 +39,8 @@ export default function PayrollMonth({ month, openEmployee }) {
     [department, setDepartment] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [dialog, setDialog] = useState(null);
+    [dialog, setDialog] = useState(null),
+    [downloading, setDownloading] = useState(false);
   const q = useQuery({
     queryKey: payrollKeys.overview(month),
     queryFn: ({ signal }) =>
@@ -88,6 +90,16 @@ export default function PayrollMonth({ month, openEmployee }) {
       if (dialog) throw e;
     } finally {
       setBusy(false);
+    }
+  }
+  async function downloadAll() {
+    setDownloading(true);
+    try {
+      await downloadMonthSlips(month);
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setDownloading(false);
     }
   }
   const move = (to, message, extra = {}) =>
@@ -358,6 +370,17 @@ export default function PayrollMonth({ month, openEmployee }) {
                 </Button>
               </>
             )}
+            {["finalized", "locked"].includes(run?.status) &&
+              data.slips > 0 && (
+                <Button
+                  variant="secondary"
+                  disabled={downloading}
+                  onClick={downloadAll}
+                >
+                  <Download size={15} aria-hidden="true" />
+                  {downloading ? "Preparing…" : "Download all slips (PDF)"}
+                </Button>
+              )}
             {run?.status === "finalized" && (
               <Button
                 disabled={busy}
