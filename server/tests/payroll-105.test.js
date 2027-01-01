@@ -492,6 +492,37 @@ describe("Salary & payroll (105): rules, lifecycle, slips and access", () => {
     await pdf(
       api("get", `/admin/attendance/payroll/slips/${theirs.id}/pdf`),
     ).expect(200);
+    // The whole month in one PDF: administrators only; a summary page, then
+    // each employee's full slip.
+    const all = await pdf(
+      api("get", "/admin/attendance/payroll/slips/pdf?month=2026-10"),
+    ).expect(200);
+    expect(all.headers["content-type"]).toBe("application/pdf");
+    expect(all.headers["cache-control"]).toMatch(/no-store/);
+    expect(all.headers["content-disposition"]).toBe(
+      'attachment; filename="salary-slips-2026-10.pdf"',
+    );
+    const whole = all.body.toString("latin1");
+    // A summary page, then at least a page for each of the three employees.
+    expect(Number(/\/Count (\d+)/.exec(whole)[1])).toBeGreaterThanOrEqual(4);
+    for (const s of [...mine, theirs, staffSlip])
+      expect(whole).toContain(`(${s.reference})`);
+    expect(whole).toContain("(Rs 60,000.00)");
+    for (const who of [agent, staff])
+      await api(
+        "get",
+        "/admin/attendance/payroll/slips/pdf?month=2026-10",
+        who,
+      ).expect(403);
+    const none = await api(
+      "get",
+      "/admin/attendance/payroll/slips/pdf?month=2026-09",
+    ).expect(404);
+    expect(none.body.error).toMatch(/No salary slips/);
+    await api(
+      "get",
+      "/admin/attendance/payroll/slips/pdf?month=October",
+    ).expect(400);
   });
 
   it("employees see their attendance allowances; salary-based estimates only when the rules allow it", async () => {

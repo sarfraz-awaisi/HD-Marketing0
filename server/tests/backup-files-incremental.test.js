@@ -100,6 +100,14 @@ async function restore(index, extra = {}) {
   return out;
 }
 beforeEach(async () => {
+  // The script re-checks every file on the 1st of a month (the monthly full
+  // check), so on the 1st these tests failed. They run as if on the 2nd then,
+  // at the real time of day; only Date is faked and the clock keeps moving.
+  const now = new Date();
+  if (now.getDate() === 1) {
+    now.setDate(2);
+    vi.useFakeTimers({ toFake: ["Date"], now, shouldAdvanceTime: true });
+  }
   root = await mkdtemp(join(tmpdir(), "hd-inc-"));
   await mkdir(join(root, "bin"));
   // age stand-in: encrypt adds a marker; decrypt requires and removes it.
@@ -127,7 +135,10 @@ if(!b.subarray(0,4).equals(m))process.exit(1);process.stdout.write(b.subarray(4)
   put("knowledge-files", "kyc/lead-7/cnic.pdf", "private-kyc");
   put("recordings", "same.mp3", "front-photo"); // same content: stored once
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(async () => {
+  vi.useRealTimers();
+  await rm(root, { recursive: true, force: true });
+});
 const tree = () =>
   Object.fromEntries(
     Object.entries(store).flatMap(([b, f]) =>

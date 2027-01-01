@@ -7,7 +7,7 @@ import {
 } from "../middleware/rateLimit.js";
 import { uuid } from "../utils/validators.js";
 import { attendanceRpc } from "./attendance.routes.js";
-import { salarySlipPdf } from "../services/salarySlipPdf.js";
+import { payrollMonthPdf, salarySlipPdf } from "../services/salarySlipPdf.js";
 // Salary & payroll (update 105). The database functions decide who may see
 // or change what (administrators; each employee their own figures and
 // slips) and do every calculation in numeric. Amounts never go in a URL or
@@ -335,6 +335,29 @@ export function payrollAdminRouter(db) {
   router.get("/slips/:id/pdf", exportLimit, async (req, res) =>
     sendSlip(res, await admin(req, "payroll_slip", { p_slip: id(req) })),
   );
+  // Every issued slip of one month in a single PDF: a summary page, then
+  // each employee's full slip. Read through the same database functions as
+  // one slip (administrators only), from the stored, finalized copies.
+  router.get("/slips/pdf", exportLimit, async (req, res) => {
+    const q = monthQuery.parse(req.query);
+    const list = await admin(req, "payroll_slips", { p_month: q.month });
+    const issued = (list || []).filter((s) => s.status === "issued");
+    if (!issued.length)
+      return res
+        .status(404)
+        .json({ error: "No salary slips have been issued for that month." });
+    const slips = [];
+    for (const s of issued)
+      slips.push(await admin(req, "payroll_slip", { p_slip: s.id }));
+    res
+      .set({
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="salary-slips-${q.month.slice(0, 7)}.pdf"`,
+        "Cache-Control": "no-store, private",
+        "X-Content-Type-Options": "nosniff",
+      })
+      .send(payrollMonthPdf(slips));
+  });
   return router;
 }
 
